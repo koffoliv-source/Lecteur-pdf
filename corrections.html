@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#060913">
+  <title>Corrections reçues — VoxPDF Studio</title>
+  <style>
+    :root {
+      --bg: #060913;
+      --card: rgba(17, 24, 39, 0.92);
+      --border: rgba(148, 163, 184, 0.18);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      padding: 18px 14px 40px;
+      background:
+        radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.14), transparent 40%),
+        linear-gradient(180deg, #060913 0%, #0b1120 100%);
+      color: var(--text);
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+    }
+    .wrap { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 18px;
+    }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 19px; color: var(--accent); }
+    .sub { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.9);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab {
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.8);
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab.active { border-color: var(--accent); color: #fff; background: rgba(56, 189, 248, 0.16); }
+    .stats { font-size: 12.5px; color: var(--muted); }
+    .notice {
+      font-size: 12.5px;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      padding: 10px 12px;
+      border-radius: 12px;
+      display: none;
+    }
+    .list { display: flex; flex-direction: column; gap: 10px; }
+    .item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .item.done { opacity: 0.65; border-color: rgba(16, 185, 129, 0.3); }
+    .item-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .tag {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .tag.done { background: rgba(16, 185, 129, 0.14); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4); }
+    .meta { font-size: 12px; color: var(--muted); }
+    .body { font-size: 14.5px; line-height: 1.55; color: #e2e8f0; white-space: pre-wrap; }
+    .item-foot { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; padding-top: 4px; }
+    .btn-ok { border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; }
+    .btn-del { border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
+    .empty { text-align: center; padding: 36px 16px; color: var(--muted); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card top">
+      <div>
+        <h1>🛠️ Suggestions &amp; Corrections reçues</h1>
+        <p class="sub">Tableau de suivi des retours envoyés par tes utilisateurs.</p>
+      </div>
+      <div class="actions">
+        <button class="btn" onclick="charger()">🔄 Actualiser</button>
+        <a class="btn" href="index.html">🎧 Lecteur</a>
+      </div>
+    </div>
+
+    <div class="notice" id="localNotice">
+      ℹ️ Mode local actif (tu vois uniquement les tests faits sur cet appareil). Pour recevoir les messages de tous tes amis, colle l'URL de ton script Google Sheets dans <code>FEEDBACK_API_URL</code>.
+    </div>
+
+    <div class="card filters">
+      <div class="tabs">
+        <button class="tab active" onclick="setFiltre('toutes', this)">Toutes</button>
+        <button class="tab" onclick="setFiltre('nouveau', this)">À traiter</button>
+        <button class="tab" onclick="setFiltre('traite', this)">Traitées</button>
+      </div>
+      <div class="stats" id="stats">0 suggestion(s)</div>
+    </div>
+
+    <div class="list" id="liste"></div>
+  </div>
+
+  <script>
+    // Colle ici la MÊME URL Google Apps Script que dans suggestions.html :
+    const FEEDBACK_API_URL = '';
+
+    let items = [];
+    let filtre = 'toutes';
+
+    function setFiltre(f, btn) {
+      filtre = f;
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      btn.classList.add('active');
+      afficher();
+    }
+
+    function formaterDate(iso) {
+      try {
+        return new Date(iso).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+      } catch {
+        return iso || '';
+      }
+    }
+
+    async function charger() {
+      const listeEl = document.getElementById('liste');
+      listeEl.innerHTML = '<div class="card empty">⏳ Chargement des suggestions...</div>';
+
+      if (!FEEDBACK_API_URL) {
+        document.getElementById('localNotice').style.display = 'block';
+        items = JSON.parse(localStorage.getItem('voxpdf_corrections') || '[]');
+        afficher();
+        return;
+      }
+
+      document.getElementById('localNotice').style.display = 'none';
+      try {
+        const resp = await fetch(FEEDBACK_API_URL);
+        const data = await resp.json();
+        items = Array.isArray(data.items) ? data.items : [];
+        afficher();
+      } catch (err) {
+        listeEl.innerHTML = `<div class="card empty">⚠️ Erreur de chargement : ${err.message}</div>`;
+      }
+    }
+
+    async function actionItem(id, action) {
+      if (!FEEDBACK_API_URL) {
+        let local = JSON.parse(localStorage.getItem('voxpdf_corrections') || '[]');
+        if (action === 'delete') local = local.filter(x => x.id !== id);
+        else local = local.map(x => x.id === id ? { ...x, statut: x.statut === 'traite' ? 'nouveau' : 'traite' } : x);
+        localStorage.setItem('voxpdf_corrections', JSON.stringify(local));
+        items = local;
+        afficher();
+        return;
+      }
+
+      await fetch(FEEDBACK_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, id })
+      });
+      await charger();
+    }
+
+    function afficher() {
+      const nbNouveaux = items.filter(x => x.statut !== 'traite').length;
+      document.getElementById('stats').textContent =
+        `${items.length} au total • ${nbNouveaux} à traiter`;
+
+      const filtres = items.filter(x => {
+        if (filtre === 'nouveau') return x.statut !== 'traite';
+        if (filtre === 'traite') return x.statut === 'traite';
+        return true;
+      });
+
+      const listeEl = document.getElementById('liste');
+      listeEl.innerHTML = '';
+
+      if (filtres.length === 0) {
+        listeEl.innerHTML = '<div class="card empty">Aucune correction dans cette catégorie.</div>';
+        return;
+      }
+
+      filtres.forEach(item => {
+        const estTraite = item.statut === 'traite';
+        const div = document.createElement('div');
+        div.className = 'item' + (estTraite ? ' done' : '');
+
+        const head = document.createElement('div');
+        head.className = 'item-head';
+        const tag = document.createElement('span');
+        tag.className = 'tag' + (estTraite ? ' done' : '');
+        tag.textContent = (estTraite ? '✅ Traité • ' : '🟡 ') + (item.type || 'Correction');
+        const meta = document.createElement('span');
+        meta.className = 'meta';
+        meta.textContent = `${item.auteur || 'Anonyme'} • ${formaterDate(item.date)}`;
+        head.append(tag, meta);
+
+        const info = document.createElement('div');
+        info.className = 'meta';
+        info.textContent = `📘 ${item.livre || '-'}  |  📄 ${item.page || '-'}`;
+
+        const body = document.createElement('div');
+        body.className = 'body';
+        body.textContent = item.message || '';
+
+        const foot = document.createElement('div');
+        foot.className = 'item-foot';
+        const btnOk = document.createElement('button');
+        btnOk.className = 'btn btn-ok';
+        btnOk.textContent = estTraite ? '↩ Rouvrir' : '✅ Marquer traitée';
+        btnOk.onclick = () => actionItem(item.id, 'toggle');
+
+        const btnDel = document.createElement('button');
+        btnDel.className = 'btn btn-del';
+        btnDel.textContent = '🗑️ Supprimer';
+        btnDel.onclick = () => {
+          if (confirm('Supprimer cette suggestion ?')) actionItem(item.id, 'delete');
+        };
+        foot.append(btnOk, btnDel);
+
+        div.append(head, info, body, foot);
+        listeEl.appendChild(div);
+      });
+    }
+
+    charger();
+  </script>
+</body>
+</html>
