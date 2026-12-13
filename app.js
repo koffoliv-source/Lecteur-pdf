@@ -52,7 +52,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let summaryGenId = 0;
   let etatLecture = 'stopped';
   let parametreModifieEnPause = false;
-  let currentUtterance = null;
+  let activeUtterances = [];
   let currentPhrases = [];
   let activePhraseIdx = 0;
   let activeSegIdx = 0;
@@ -502,7 +502,6 @@ document.addEventListener('DOMContentLoaded', () => {
       nettoyerTimersEtSynth();
       sessionId++;
       const mySession = sessionId;
-      // 70ms pour laisser speechSynthesis annuler proprement l'ancienne voix avant la nouvelle
       nextStepTimer = setTimeout(() => {
         if (mySession === sessionId && etatLecture === 'playing') {
           lireDepuis(pIdx, sIdx, mySession);
@@ -919,10 +918,12 @@ document.addEventListener('DOMContentLoaded', () => {
     let t = texte;
     t = t.replace(/^[☞•▪‣◦●]\s*/, '');
     t = t.replace(/^(\d{1,2})\.\s+/, 'Point $1 : ');
+
+    // Références bibliques : ne pas injecter de point en plein milieu d'une phrase
     t = t.replace(/(\b(?:[1-3]\s+)?[A-ZÀ-Ÿ][a-zà-ÿ]+)\s+(\d{1,3})\s*:\s*(\d{1,3})\s*[-–]\s*(\d{1,3})\s*:?/g,
-      '$1, chapitre $2, versets $3 à $4.');
+      '$1 chapitre $2 versets $3 à $4');
     t = t.replace(/(\b(?:[1-3]\s+)?[A-ZÀ-Ÿ][a-zà-ÿ]+)\s+(\d{1,3})\s*:\s*(\d{1,3})\s*:?/g,
-      '$1, chapitre $2, verset $3.');
+      '$1 chapitre $2 verset $3');
     t = t.replace(/([.!?;:])\s+\d{1,3}\s+(?=[A-ZÀ-ŸÉÈÊ])/g, '$1 ');
 
     t = t
@@ -932,16 +933,19 @@ document.addEventListener('DOMContentLoaded', () => {
       .replace(/\s+[-–—]\s+/g, ', ')
       .replace(/:\s*[«"]/g, ' : ')
       .replace(/[«»"]/g, '')
-      .replace(/\(([^)]{1,140})\)/g, ', $1, ')
-      .replace(/\betc\.(?=\s|$)/gi, 'et cætera.')
+      .replace(/\s*\(([^)]{1,140})\)/g, ', $1,')
+      .replace(/\betc\.(?=\s|$)/gi, 'et cætera')
       .replace(/\bDr\.?\s+/g, 'Docteur ')
       .replace(/\bProf\.?\s+/g, 'Professeur ')
       .replace(/\bMgr\.?\s+/g, 'Monseigneur ')
       .replace(/\bMFM\b/g, 'M. F. M.')
       .replace(/\.\s*\.\s*\./g, '…')
+      // Nettoyer toute ponctuation doublée pour éviter des pauses artificielles
       .replace(/,\s*,+/g, ',')
+      .replace(/([.!?;:])\s*,+/g, '$1')
+      .replace(/,\s*([.!?;:])/g, '$1')
       .replace(/\s+([.,!?;:])/g, '$1')
-      .replace(/([.!?;:])([A-Za-zÀ-ÿ])/g, '$1 $2')
+      .replace(/([.,!?;:])([A-Za-zÀ-ÿ])/g, '$1 $2')
       .replace(/\s+/g, ' ')
       .trim();
 
@@ -982,7 +986,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const dy = prev ? (prev.y - l.y) : 0;
 
       const sautParagraphe = !prev || titre || (curGroupe && curGroupe.isHeading)
-        || (dy > medianGap * 1.48) || (dy < -medianFontSize * 3)
+        || (dy > medianGap * 1.65) || (dy < -medianFontSize * 3)
         || /^(?:[☞•▪‣◦●]|\d{1,2}[.)]\s)/.test(l.text);
 
       if (sautParagraphe) {
@@ -994,9 +998,22 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (curGroupe) groupes.push(curGroupe);
 
-    return groupes
+    // Nettoyer d'abord
+    const nettoyes = groupes
       .map(g => ({ text: nettoyerTextePourAudio(g.text, g.isHeading), isHeading: g.isHeading }))
       .filter(g => g.text.length > 0);
+
+    // Ne jamais couper une phrase en plein milieu à cause d'un espacement de ligne sur la même page
+    const fusionnes = [];
+    for (const g of nettoyes) {
+      const last = fusionnes[fusionnes.length - 1];
+      if (last && !last.isHeading && !g.isHeading && !texteTerminePhrase(last.text)) {
+        last.text = joindreAvecGestionTraitDUnion(last.text, g.text);
+      } else {
+        fusionnes.push(g);
+      }
+    }
+    return fusionnes;
   }
 
   const TOKEN_DOT = '\uE000';
@@ -1024,8 +1041,13 @@ document.addEventListener('DOMContentLoaded', () => {
       .filter(p => p.length > 0 && !/^[.,!?;:»"')\]\s]+$/.test(p));
   }
 
-  function decouperPourVoix(phrase, rate) {
-    const maxLen = Math.max(95, Math.min(165, Math.round(145 * Math.min(1.15, rate))));
+  function decouperPourVoix(phrase, rate, voiceObj) {
+    // Sur voix locale, lire toute la phrase d'un coup (jusqu'à 450 car.) pour 0 coupure aux virgules !
+    const estLocale = voiceObj && voiceObj.localService === true;
+    const maxLen = estLocale
+      ? 450
+      : Math.max(170, Math.min(245, Math.round(215 * Math.min(1.15, rate))));
+
     if (phrase.length <= maxLen) return [phrase];
     const segments = [];
     let reste = phrase;
@@ -1033,7 +1055,7 @@ document.addEventListener('DOMContentLoaded', () => {
       let cut = -1;
       for (const sep of ['; ', ': ', ', ', ' — ']) {
         const idx = reste.lastIndexOf(sep, maxLen);
-        if (idx > 35 && idx > cut) cut = idx + sep.length - 1;
+        if (idx > 60 && idx > cut) cut = idx + sep.length - 1;
       }
       if (cut === -1) cut = reste.lastIndexOf(' ', maxLen);
       if (cut <= 0) cut = maxLen;
@@ -1623,7 +1645,7 @@ RÈGLES STRICTES :
   }
 
   // =========================================================================
-  // --- AFFICHAGE PAGE & MOTEUR DE LECTURE VOCALE FLUIDE ---
+  // --- AFFICHAGE PAGE & MOTEUR DE LECTURE ANTICIPÉ SANS COUPURE ---
   // =========================================================================
   async function preparerEtAfficherPage(num, skipDebut) {
     if (!pdfDoc) return false;
@@ -1701,12 +1723,13 @@ RÈGLES STRICTES :
     clearTimeout(watchdogTimer);
     clearTimeout(nextStepTimer);
     clearTimeout(resumeCheckTimer);
-    if (currentUtterance) {
-      currentUtterance.onend = null;
-      currentUtterance.onerror = null;
-      currentUtterance.onboundary = null;
-      currentUtterance = null;
+    for (const u of activeUtterances) {
+      u.onstart = null;
+      u.onend = null;
+      u.onerror = null;
+      u.onboundary = null;
     }
+    activeUtterances = [];
     synth.cancel();
   }
 
@@ -1769,88 +1792,140 @@ RÈGLES STRICTES :
       return;
     }
 
-    activePhraseIdx = phraseIdx;
-    activeSegIdx = startSegIdx;
-    surlignerPhrase(phraseIdx);
-
     const rate = parseFloat(el.vitesse.value) || 1.0;
-    const segments = decouperPourVoix(currentPhrases[phraseIdx], rate);
-    let segIdx = Math.min(startSegIdx, Math.max(0, segments.length - 1));
-    let retriedOfflineForSeg = false;
+    let forcerVoixLocale = false;
+    let voiceObj = choisirVoixAdapteeReseau(false);
 
-    el.statusBar.textContent = resumeOn
-      ? `Résumé — Phrase ${phraseIdx + 1}/${currentPhrases.length}`
-      : `Page ${currentPage}/${pdfDoc.numPages} — Phrase ${phraseIdx + 1}/${currentPhrases.length}`;
-
-    function lireSegment(forcerVoixLocale = false) {
-      if (mySession !== sessionId || etatLecture !== 'playing') return;
-
-      activeSegIdx = segIdx;
-      if (segIdx >= segments.length) {
-        nextStepTimer = setTimeout(() => lireDepuis(phraseIdx + 1, 0, mySession), 95);
-        return;
+    // Construire la file ordonnée des segments à lire sur la page à partir de (phraseIdx, startSegIdx)
+    const fileItems = [];
+    for (let p = phraseIdx; p < currentPhrases.length; p++) {
+      const segs = decouperPourVoix(currentPhrases[p], rate, voiceObj);
+      const debutS = (p === phraseIdx) ? Math.min(startSegIdx, Math.max(0, segs.length - 1)) : 0;
+      for (let s = debutS; s < segs.length; s++) {
+        fileItems.push({ phraseIdx: p, segIdx: s, text: segs[s] });
       }
-
-      utteranceToken++;
-      const myToken = utteranceToken;
-      let handled = false;
-      let hasBoundary = false;
-
-      const segText = segments[segIdx];
-      const u = new SpeechSynthesisUtterance(segText);
-      currentUtterance = u;
-
-      const v = choisirVoixAdapteeReseau(forcerVoixLocale);
-      if (v) u.voice = v;
-      u.lang = v ? v.lang : 'fr-FR';
-      u.rate = rate;
-
-      const dureeEstimeeMs = Math.round((segText.length / 8.5) * (1000 / rate));
-      const initialWatchdogMs = Math.max(12000, dureeEstimeeMs + 8500);
-
-      const terminerSegment = (enErreur = false) => {
-        if (handled) return;
-        handled = true;
-        clearTimeout(watchdogTimer);
-        u.onend = null; u.onerror = null; u.onboundary = null;
-
-        if (myToken !== utteranceToken || mySession !== sessionId || etatLecture !== 'playing') return;
-
-        if (enErreur && v && !v.localService && !retriedOfflineForSeg) {
-          retriedOfflineForSeg = true;
-          lireSegment(true);
-          return;
-        }
-
-        retriedOfflineForSeg = false;
-        segIdx++;
-        if (segIdx < segments.length) lireSegment(forcerVoixLocale);
-        else nextStepTimer = setTimeout(() => lireDepuis(phraseIdx + 1, 0, mySession), enErreur ? 40 : 95);
-      };
-
-      const armerWatchdog = (delai) => {
-        clearTimeout(watchdogTimer);
-        watchdogTimer = setTimeout(() => {
-          if (handled || myToken !== utteranceToken || mySession !== sessionId || etatLecture !== 'playing') return;
-          u.onend = null; u.onerror = null; u.onboundary = null;
-          synth.cancel();
-          terminerSegment(true);
-        }, delai);
-      };
-
-      u.onboundary = () => {
-        if (handled || myToken !== utteranceToken || mySession !== sessionId || etatLecture !== 'playing') return;
-        hasBoundary = true;
-        armerWatchdog(9000);
-      };
-      u.onend = () => terminerSegment(false);
-      u.onerror = () => terminerSegment(true);
-
-      armerWatchdog(hasBoundary ? 9000 : initialWatchdogMs);
-      synth.speak(u);
     }
 
-    lireSegment(false);
+    if (fileItems.length === 0) {
+      lireDepuis(currentPhrases.length, 0, mySession);
+      return;
+    }
+
+    let cursor = 0;
+
+    function armerWatchdog(delai, itemEnCours) {
+      clearTimeout(watchdogTimer);
+      watchdogTimer = setTimeout(() => {
+        if (mySession !== sessionId || etatLecture !== 'playing') return;
+        // Débloque proprement en relançant sur le segment bloqué (avec repli hors-ligne si besoin)
+        const pCible = itemEnCours.phraseIdx;
+        const sCible = itemEnCours.segIdx;
+        nettoyerTimersEtSynth();
+        sessionId++;
+        const nextSess = sessionId;
+        nextStepTimer = setTimeout(() => {
+          if (nextSess === sessionId && etatLecture === 'playing') {
+            lireDepuis(pCible, sCible, nextSess);
+          }
+        }, 70);
+      }, delai);
+    }
+
+    function pousserEnFile() {
+      // Pré-charge au maximum 2 éléments dans speechSynthesis (en cours + suivant)
+      // pour un enchaînement instantané sans pause artificielle entre segments ou phrases
+      while (activeUtterances.length < 2 && cursor < fileItems.length) {
+        if (mySession !== sessionId || etatLecture !== 'playing') return;
+
+        const item = fileItems[cursor++];
+        const myToken = ++utteranceToken;
+        let handled = false;
+        let hasBoundary = false;
+
+        const u = new SpeechSynthesisUtterance(item.text);
+        const v = choisirVoixAdapteeReseau(forcerVoixLocale);
+        if (v) u.voice = v;
+        u.lang = v ? v.lang : 'fr-FR';
+        u.rate = rate;
+
+        const dureeEstimeeMs = Math.round((item.text.length / 8.5) * (1000 / rate));
+        const initialWatchdogMs = Math.max(14000, dureeEstimeeMs + 9000);
+
+        u.onstart = () => {
+          if (handled || myToken !== utteranceToken || mySession !== sessionId || etatLecture !== 'playing') return;
+          activePhraseIdx = item.phraseIdx;
+          activeSegIdx = item.segIdx;
+
+          if (item.segIdx === 0) {
+            surlignerPhrase(item.phraseIdx);
+            el.statusBar.textContent = resumeOn
+              ? `Résumé — Phrase ${item.phraseIdx + 1}/${currentPhrases.length}`
+              : `Page ${currentPage}/${pdfDoc.numPages} — Phrase ${item.phraseIdx + 1}/${currentPhrases.length}`;
+          }
+          armerWatchdog(hasBoundary ? 9000 : initialWatchdogMs, item);
+        };
+
+        u.onboundary = () => {
+          if (handled || myToken !== utteranceToken || etatLecture !== 'playing') return;
+          hasBoundary = true;
+          armerWatchdog(9000, item);
+        };
+
+        const finir = (enErreur = false) => {
+          if (handled) return;
+          handled = true;
+          clearTimeout(watchdogTimer);
+          u.onstart = null; u.onend = null; u.onerror = null; u.onboundary = null;
+          activeUtterances = activeUtterances.filter(x => x !== u);
+
+          if (mySession !== sessionId || etatLecture !== 'playing') return;
+
+          // Si coupure réseau sur voix distante, bascule immédiate sur voix locale hors-ligne
+          if (enErreur && v && !v.localService && !forcerVoixLocale) {
+            forcerVoixLocale = true;
+            nettoyerTimersEtSynth();
+            sessionId++;
+            const nextSess = sessionId;
+            nextStepTimer = setTimeout(() => {
+              if (nextSess === sessionId && etatLecture === 'playing') {
+                lireDepuis(item.phraseIdx, item.segIdx, nextSess);
+              }
+            }, 60);
+            return;
+          }
+
+          if (cursor < fileItems.length) {
+            pousserEnFile();
+          } else if (activeUtterances.length === 0) {
+            // Fin de la page : transition immédiate vers la page suivante
+            if (resumeOn) {
+              el.statusBar.textContent = 'Fin du résumé atteinte.';
+              arreter();
+            } else {
+              lirePage(currentPage + 1, skipNextPageOpening, mySession);
+            }
+          }
+        };
+
+        u.onend = () => finir(false);
+        u.onerror = () => finir(true);
+
+        activeUtterances.push(u);
+        if (activeUtterances.length === 1) {
+          activePhraseIdx = item.phraseIdx;
+          activeSegIdx = item.segIdx;
+          surlignerPhrase(item.phraseIdx);
+          el.statusBar.textContent = resumeOn
+            ? `Résumé — Phrase ${item.phraseIdx + 1}/${currentPhrases.length}`
+            : `Page ${currentPage}/${pdfDoc.numPages} — Phrase ${item.phraseIdx + 1}/${currentPhrases.length}`;
+          armerWatchdog(initialWatchdogMs, item);
+        }
+
+        synth.speak(u);
+      }
+    }
+
+    pousserEnFile();
   }
 
   function pauser() {
