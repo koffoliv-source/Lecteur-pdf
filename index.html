@@ -12,26 +12,57 @@
   <meta name="apple-mobile-web-app-title" content="VoxPDF">
   <title>VoxPDF Studio — Lecteur Audio Mobile</title>
   <link rel="stylesheet" href="style.css">
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
+  <!-- INFO INSTALLATION AFFICHÉE À L'OUVERTURE -->
+  <div class="install-toast" id="installBanner" style="display:none;" role="dialog" aria-live="polite">
+    <div class="install-toast-icon">
+      <i data-lucide="smartphone"></i>
+    </div>
+    <div class="install-toast-body">
+      <div class="install-toast-title">Installer VoxPDF sur ton appareil</div>
+      <div class="install-toast-text" id="installBannerText">
+        Ajoute l'application sur ton écran d'accueil pour écouter tes livres en plein écran, même hors ligne.
+      </div>
+      <div class="install-toast-actions">
+        <button class="btn-icon btn-install" id="btnInstallBanner" type="button">
+          <i data-lucide="download"></i>
+          <span>Installer maintenant</span>
+        </button>
+        <button class="btn-icon" id="btnDismissInstall" type="button">Plus tard</button>
+      </div>
+    </div>
+    <button class="install-toast-close" id="btnCloseInstall" type="button" aria-label="Fermer">
+      <i data-lucide="x"></i>
+    </button>
+  </div>
+
   <div class="shell">
     <!-- COLONNE PRINCIPALE (LECTURE + CONTRÔLES AU POUCE) -->
     <main class="main-col">
       <header class="topbar">
         <div class="top-left">
-          <div class="logo-badge">🎧</div>
+          <div class="logo-badge">
+            <i data-lucide="headphones"></i>
+          </div>
           <div class="top-titles">
             <div class="top-book" id="bookTitle">VoxPDF Studio</div>
             <div class="top-meta" id="bookProgressText">Charge un livre PDF pour commencer</div>
           </div>
         </div>
         <div class="top-actions">
-          <span class="pill-mini" id="sleepCountdown" style="display:none;">🌙 00:00</span>
-          <button class="btn-icon btn-install" id="btnInstallApp" type="button" style="display:none;">📲 Installer</button>
-          <button class="btn-icon btn-open-drawer" id="btnOpenDrawer" type="button">⚙️ Réglages</button>
+          <span class="pill-mini" id="sleepCountdown" style="display:none;">
+            <i data-lucide="moon"></i>
+            <span id="sleepCountdownText">00:00</span>
+          </span>
+          <button class="btn-icon btn-open-drawer" id="btnOpenDrawer" type="button">
+            <i data-lucide="sliders-horizontal"></i>
+            <span>Réglages</span>
+          </button>
         </div>
       </header>
 
@@ -42,10 +73,19 @@
       <!-- ZONE DE LECTURE MAXIMISÉE -->
       <section class="reader-stage">
         <div class="reader-subbar">
-          <span class="mode-tag" id="modeTag">📖 Livre complet</span>
+          <span class="mode-tag" id="modeTag">
+            <i data-lucide="book-open"></i>
+            <span id="modeTagText">Livre complet</span>
+          </span>
           <div class="reader-tools">
-            <button class="btn-tiny" id="btnRegenererResume" type="button" style="display:none;">🔄 Régénérer</button>
-            <button class="btn-tiny" id="btnCopierResume" type="button" style="display:none;">📋 Copier</button>
+            <button class="btn-tiny" id="btnRegenererResume" type="button" style="display:none;">
+              <i data-lucide="rotate-cw"></i>
+              <span>Régénérer</span>
+            </button>
+            <button class="btn-tiny" id="btnCopierResume" type="button" style="display:none;">
+              <i data-lucide="copy"></i>
+              <span>Copier</span>
+            </button>
             <button class="btn-tiny" id="btnFontMinus" type="button">A-</button>
             <button class="btn-tiny" id="btnFontPlus" type="button">A+</button>
           </div>
@@ -54,7 +94,9 @@
         <div id="dropZoneWrap">
           <div class="dropzone" id="dropZone">
             <input type="file" id="pdfInput" accept="application/pdf">
-            <div class="dz-icon">📘</div>
+            <div class="dz-icon">
+              <i data-lucide="file-up"></i>
+            </div>
             <div class="dz-title">Ouvrir un livre PDF</div>
             <div class="dz-sub">
               Touche ici ou glisse ton fichier.<br>
@@ -74,12 +116,27 @@
         </div>
 
         <div class="dock-controls">
-          <button class="dock-btn dock-pill" id="btnQuickResume" type="button" title="Activer/Désactiver le résumé">✨ Résumé</button>
-          <button class="dock-btn" id="btnPrevPhrase" type="button" title="Phrase précédente">⏮</button>
-          <button class="dock-btn dock-play" id="btnPlayPause" type="button">▶ Écouter</button>
-          <button class="dock-btn" id="btnNextPhrase" type="button" title="Phrase suivante">⏭</button>
-          <button class="dock-btn" id="btnStop" type="button" title="Arrêter">⏹</button>
-          <button class="dock-btn dock-pill" id="btnQuickSleep" type="button" title="Mode sommeil (1h / 2h / 3h)">🌙</button>
+          <button class="dock-btn dock-pill" id="btnQuickResume" type="button" title="Activer/Désactiver le résumé">
+            <i data-lucide="sparkles"></i>
+            <span id="btnQuickResumeText">Résumé</span>
+          </button>
+          <button class="dock-btn" id="btnPrevPhrase" type="button" title="Phrase précédente">
+            <i data-lucide="skip-back"></i>
+          </button>
+          <button class="dock-btn dock-play" id="btnPlayPause" type="button">
+            <i data-lucide="play" id="iconPlayPause"></i>
+            <span id="btnPlayPauseText">Écouter</span>
+          </button>
+          <button class="dock-btn" id="btnNextPhrase" type="button" title="Phrase suivante">
+            <i data-lucide="skip-forward"></i>
+          </button>
+          <button class="dock-btn" id="btnStop" type="button" title="Arrêter">
+            <i data-lucide="square"></i>
+          </button>
+          <button class="dock-btn dock-pill" id="btnQuickSleep" type="button" title="Mode sommeil (1h / 2h / 3h)">
+            <i data-lucide="moon"></i>
+            <span id="btnQuickSleepText"></span>
+          </button>
         </div>
       </footer>
     </main>
@@ -90,13 +147,21 @@
     <!-- PANNEAU LATÉRAL DES PARAMÈTRES -->
     <aside class="sidebar" id="sideDrawer">
       <div class="sidebar-header">
-        <h2>⚙️ Réglages du lecteur</h2>
-        <button class="btn-icon btn-close-drawer" id="btnCloseDrawer" type="button">✕</button>
+        <h2>
+          <i data-lucide="sliders-horizontal"></i>
+          <span>Réglages du lecteur</span>
+        </h2>
+        <button class="btn-icon btn-close-drawer" id="btnCloseDrawer" type="button" aria-label="Fermer">
+          <i data-lucide="x"></i>
+        </button>
       </div>
 
       <div class="panel">
-        <span class="panel-title">📘 Livre mémorisé</span>
-        <button class="btn-icon" id="btnChangePdf" type="button" style="width:100%; justify-content:center;">📂 Changer de PDF</button>
+        <span class="panel-title">Livre mémorisé</span>
+        <button class="btn-icon" id="btnChangePdf" type="button" style="width:100%; justify-content:center;">
+          <i data-lucide="folder-open"></i>
+          <span>Changer de PDF</span>
+        </button>
         <div class="status-badges">
           <span class="mini-badge" id="badgeWake">Écran éveillé</span>
           <span class="mini-badge" id="badgeBg">Arrière-plan</span>
@@ -105,20 +170,29 @@
       </div>
 
       <div class="panel" id="panelInstall" style="display:none;">
-        <span class="panel-title">📲 Application</span>
-        <button class="btn-icon btn-install" id="btnInstallDrawer" type="button" style="width:100%; justify-content:center; display:none;">📲 Installer l'application</button>
+        <span class="panel-title">Application</span>
+        <button class="btn-icon btn-install" id="btnInstallDrawer" type="button" style="width:100%; justify-content:center; display:none;">
+          <i data-lucide="download"></i>
+          <span>Installer l'application</span>
+        </button>
         <div id="iosInstallHint" style="display:none; font-size:12px; color:#cbd5e1; line-height:1.45;">
-          Sur <strong>iPhone / iPad</strong> : appuie sur <strong>Partager</strong> (⬆️) dans Safari puis sur <strong>« Sur l'écran d'accueil »</strong>.
+          Sur <strong>iPhone / iPad</strong> : appuie sur <strong>Partager</strong> dans Safari puis sur <strong>« Sur l'écran d'accueil »</strong>.
         </div>
       </div>
 
       <div class="panel">
-        <span class="panel-title">📑 Navigation &amp; Chapitres</span>
+        <span class="panel-title">Navigation &amp; Chapitres</span>
         <div class="row-flex">
-          <button class="btn-icon" id="btnPrevPage" type="button" style="flex:1; justify-content:center;">⬅ Préc.</button>
+          <button class="btn-icon" id="btnPrevPage" type="button" style="flex:1; justify-content:center;">
+            <i data-lucide="chevron-left"></i>
+            <span>Préc.</span>
+          </button>
           <input type="number" id="pageNum" value="1" min="1" style="width:72px; text-align:center;">
           <span style="font-size:12.5px; color:var(--text-muted);">/ <span id="totalPages">0</span></span>
-          <button class="btn-icon" id="btnNextPage" type="button" style="flex:1; justify-content:center;">Suiv. ➡</button>
+          <button class="btn-icon" id="btnNextPage" type="button" style="flex:1; justify-content:center;">
+            <span>Suiv.</span>
+            <i data-lucide="chevron-right"></i>
+          </button>
         </div>
         <button class="btn-icon" id="btnGoPage" type="button" style="width:100%; justify-content:center;">Aller à cette page</button>
         <select id="listeChapitres">
@@ -127,7 +201,7 @@
       </div>
 
       <div class="panel">
-        <span class="panel-title">🗣 Voix &amp; Vitesse</span>
+        <span class="panel-title">Voix &amp; Vitesse</span>
         <select id="voix"></select>
         <div class="row-flex">
           <input type="range" id="vitesse" min="0.7" max="1.5" step="0.05" value="1.0">
@@ -142,7 +216,7 @@
       </div>
 
       <div class="panel">
-        <span class="panel-title">🌙 Mode Sommeil (Arrêt auto)</span>
+        <span class="panel-title">Mode Sommeil (Arrêt auto)</span>
         <select id="sleepSelect">
           <option value="0">Désactivé (lecture continue)</option>
           <option value="60">Arrêter après 1 heure</option>
@@ -152,7 +226,7 @@
       </div>
 
       <div class="panel">
-        <span class="panel-title">✨ Modes &amp; Confort</span>
+        <span class="panel-title">Modes &amp; Confort</span>
         <label class="switch-row">
           <span>Mode Résumé du livre</span>
           <span class="switch">
@@ -178,7 +252,7 @@
 
       <div class="panel">
         <details class="advanced-ia">
-          <summary>🤖 Option avancée : IA personnalisée</summary>
+          <summary>Option avancée : IA personnalisée</summary>
           <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
             <span style="font-size:11.5px; line-height:1.4;">
               Sans clé, le lecteur génère déjà un résumé automatique. Tu peux aussi connecter ta propre clé Gemini/Groq.
@@ -194,14 +268,20 @@
               <option value="standard" selected>Résumé standard (~5 min)</option>
               <option value="detaille">Résumé complet (~8-10 min)</option>
             </select>
-            <button class="btn-icon btn-save-ia" id="btnSaveIA" type="button">✅ Enregistrer &amp; Générer</button>
+            <button class="btn-icon btn-save-ia" id="btnSaveIA" type="button">
+              <i data-lucide="check"></i>
+              <span>Enregistrer &amp; Générer</span>
+            </button>
           </div>
         </details>
       </div>
 
       <div class="panel">
-        <span class="panel-title">💬 Aide &amp; Retours</span>
-        <a class="btn-icon btn-feedback" id="btnFeedback" href="suggestions.html">✍️ Suggérer une correction</a>
+        <span class="panel-title">Aide &amp; Retours</span>
+        <a class="btn-icon btn-feedback" id="btnFeedback" href="suggestions.html">
+          <i data-lucide="message-square"></i>
+          <span>Suggérer une correction</span>
+        </a>
       </div>
     </aside>
   </div>
