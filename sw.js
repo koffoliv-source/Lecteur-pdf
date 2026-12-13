@@ -44,3 +44,18 @@ self.addEventListener('fetch', event => {
     caches.match(event.request, { ignoreSearch: true }).then(cached => cached || fetch(event.request))
   );
 });
+const CACHE = 'voxpdf-v4';
+const ASSETS = [
+  './',
+  './index.html',
+  './style.css',
+  './app.js',
+  './suggestions.html',
+  './manifest.json',
+  './icon.svg',
+  './icon-192.png',
+  './icon-512.png',
+  'https://unpkg.com/lucide@latest/dist/umd/lucide.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
+];
