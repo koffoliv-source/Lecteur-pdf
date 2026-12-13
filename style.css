@@ -752,3 +752,146 @@ details.advanced-ia summary {
   background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(59, 130, 246, 0.3));
   color: #ffffff;
 }
+/* Icônes Lucide */
+.lucide {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2.1;
+  flex-shrink: 0;
+}
+
+.logo-badge .lucide {
+  width: 20px;
+  height: 20px;
+  color: #ffffff;
+}
+
+.dz-icon .lucide {
+  width: 42px;
+  height: 42px;
+  color: var(--accent);
+  stroke-width: 1.75;
+}
+
+.btn-tiny {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-tiny .lucide,
+.pill-mini .lucide,
+.mode-tag .lucide {
+  width: 14px;
+  height: 14px;
+}
+
+.dock-play .lucide {
+  width: 18px;
+  height: 18px;
+}
+
+.sidebar-header h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Boutons Installation & Retours */
+.btn-install {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(56, 189, 248, 0.22));
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #a7f3d0;
+}
+
+.btn-feedback {
+  width: 100%;
+  justify-content: center;
+  text-decoration: none;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(59, 130, 246, 0.18));
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #bae6fd;
+}
+
+.btn-feedback:hover {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(59, 130, 246, 0.3));
+  color: #ffffff;
+}
+
+/* Bannière info installation à l'ouverture */
+.install-toast {
+  position: fixed;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 24px);
+  max-width: 460px;
+  background: rgba(15, 23, 42, 0.96);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+  z-index: 90;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  animation: slideUpToast 0.28s ease-out;
+}
+
+@keyframes slideUpToast {
+  from { opacity: 0; transform: translate(-50%, 18px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.install-toast-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(56, 189, 248, 0.25));
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.install-toast-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.install-toast-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.install-toast-text {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-top: 3px;
+  line-height: 1.45;
+}
+
+.install-toast-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.install-toast-close {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 8px;
+}
+
+.install-toast-close:hover {
+  color: #ffffff;
+  background: rgba(148, 163, 184, 0.15);
+}
