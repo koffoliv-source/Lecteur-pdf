@@ -4,7 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#060913">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
   <title>Corrections reçues — VoxPDF Studio</title>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
   <style>
     :root {
       --bg: #060913;
@@ -13,9 +15,6 @@
       --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #38bdf8;
-      --ok: #10b981;
-      --warn: #f59e0b;
-      --danger: #ef4444;
     }
     * { box-sizing: border-box; }
     body {
@@ -36,7 +35,14 @@
       padding: 16px 18px;
     }
     .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-    h1 { margin: 0; font-size: 19px; color: var(--accent); }
+    h1 {
+      margin: 0;
+      font-size: 18px;
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
     .sub { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); }
     .actions { display: flex; gap: 8px; flex-wrap: wrap; }
     .btn {
@@ -49,7 +55,11 @@
       font-weight: 600;
       cursor: pointer;
       text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
+    .lucide { width: 16px; height: 16px; stroke-width: 2.1; flex-shrink: 0; }
     .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
     .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
     .tab {
@@ -64,15 +74,6 @@
     }
     .tab.active { border-color: var(--accent); color: #fff; background: rgba(56, 189, 248, 0.16); }
     .stats { font-size: 12.5px; color: var(--muted); }
-    .notice {
-      font-size: 12.5px;
-      color: #fde68a;
-      background: rgba(245, 158, 11, 0.12);
-      border: 1px solid rgba(245, 158, 11, 0.4);
-      padding: 10px 12px;
-      border-radius: 12px;
-      display: none;
-    }
     .list { display: flex; flex-direction: column; gap: 10px; }
     .item {
       background: var(--card);
@@ -93,9 +94,21 @@
       background: rgba(56, 189, 248, 0.14);
       color: #7dd3fc;
       border: 1px solid rgba(56, 189, 248, 0.35);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
     }
     .tag.done { background: rgba(16, 185, 129, 0.14); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4); }
-    .meta { font-size: 12px; color: var(--muted); }
+    .meta {
+      font-size: 12px;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .meta-part { display: inline-flex; align-items: center; gap: 4px; }
+    .meta-part .lucide { width: 14px; height: 14px; }
     .body { font-size: 14.5px; line-height: 1.55; color: #e2e8f0; white-space: pre-wrap; }
     .item-foot { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; padding-top: 4px; }
     .btn-ok { border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; }
@@ -107,24 +120,26 @@
   <div class="wrap">
     <div class="card top">
       <div>
-        <h1>🛠️ Suggestions &amp; Corrections reçues</h1>
+        <h1><i data-lucide="clipboard-list"></i><span>Suggestions &amp; Corrections reçues</span></h1>
         <p class="sub">Tableau de suivi des retours envoyés par tes utilisateurs.</p>
       </div>
       <div class="actions">
-        <button class="btn" onclick="charger()">🔄 Actualiser</button>
-        <a class="btn" href="index.html">🎧 Lecteur</a>
+        <button class="btn" id="btnRefresh" type="button">
+          <i data-lucide="refresh-cw"></i>
+          <span>Actualiser</span>
+        </button>
+        <a class="btn" href="index.html">
+          <i data-lucide="headphones"></i>
+          <span>Lecteur</span>
+        </a>
       </div>
-    </div>
-
-    <div class="notice" id="localNotice">
-      ℹ️ Mode local actif (tu vois uniquement les tests faits sur cet appareil). Pour recevoir les messages de tous tes amis, colle l'URL de ton script Google Sheets dans <code>FEEDBACK_API_URL</code>.
     </div>
 
     <div class="card filters">
       <div class="tabs">
-        <button class="tab active" onclick="setFiltre('toutes', this)">Toutes</button>
-        <button class="tab" onclick="setFiltre('nouveau', this)">À traiter</button>
-        <button class="tab" onclick="setFiltre('traite', this)">Traitées</button>
+        <button class="tab active" data-filter="toutes" type="button">Toutes</button>
+        <button class="tab" data-filter="nouveau" type="button">À traiter</button>
+        <button class="tab" data-filter="traite" type="button">Traitées</button>
       </div>
       <div class="stats" id="stats">0 suggestion(s)</div>
     </div>
@@ -133,17 +148,13 @@
   </div>
 
   <script>
-    // Colle ici la MÊME URL Google Apps Script que dans suggestions.html :
-    const FEEDBACK_API_URL = '';
+    const FEEDBACK_API_URL = 'https://script.google.com/macros/s/AKfycbzrqQjU9iIcLUkGN4gUc6_SOKjEDBVI2IlXpW5KkDabX5RWXbaPymc7RHSUQw4M_u_gTg/exec';
 
     let items = [];
     let filtre = 'toutes';
 
-    function setFiltre(f, btn) {
-      filtre = f;
-      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-      btn.classList.add('active');
-      afficher();
+    function renderIcons() {
+      if (window.lucide) lucide.createIcons();
     }
 
     function formaterDate(iso) {
@@ -156,49 +167,35 @@
 
     async function charger() {
       const listeEl = document.getElementById('liste');
-      listeEl.innerHTML = '<div class="card empty">⏳ Chargement des suggestions...</div>';
+      listeEl.innerHTML = '<div class="card empty">Chargement des suggestions...</div>';
 
-      if (!FEEDBACK_API_URL) {
-        document.getElementById('localNotice').style.display = 'block';
-        items = JSON.parse(localStorage.getItem('voxpdf_corrections') || '[]');
-        afficher();
-        return;
-      }
-
-      document.getElementById('localNotice').style.display = 'none';
       try {
         const resp = await fetch(FEEDBACK_API_URL);
         const data = await resp.json();
         items = Array.isArray(data.items) ? data.items : [];
         afficher();
       } catch (err) {
-        listeEl.innerHTML = `<div class="card empty">⚠️ Erreur de chargement : ${err.message}</div>`;
+        listeEl.innerHTML = `<div class="card empty">Erreur de chargement : ${err.message}</div>`;
       }
     }
 
-    async function actionItem(id, action) {
-      if (!FEEDBACK_API_URL) {
-        let local = JSON.parse(localStorage.getItem('voxpdf_corrections') || '[]');
-        if (action === 'delete') local = local.filter(x => x.id !== id);
-        else local = local.map(x => x.id === id ? { ...x, statut: x.statut === 'traite' ? 'nouveau' : 'traite' } : x);
-        localStorage.setItem('voxpdf_corrections', JSON.stringify(local));
-        items = local;
-        afficher();
-        return;
+    async function actionItem(id, action, btnEl) {
+      if (btnEl) btnEl.disabled = true;
+      try {
+        await fetch(FEEDBACK_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action, id })
+        });
+        await charger();
+      } finally {
+        if (btnEl) btnEl.disabled = false;
       }
-
-      await fetch(FEEDBACK_API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action, id })
-      });
-      await charger();
     }
 
     function afficher() {
       const nbNouveaux = items.filter(x => x.statut !== 'traite').length;
-      document.getElementById('stats').textContent =
-        `${items.length} au total • ${nbNouveaux} à traiter`;
+      document.getElementById('stats').textContent = `${items.length} au total • ${nbNouveaux} à traiter`;
 
       const filtres = items.filter(x => {
         if (filtre === 'nouveau') return x.statut !== 'traite';
@@ -223,7 +220,8 @@
         head.className = 'item-head';
         const tag = document.createElement('span');
         tag.className = 'tag' + (estTraite ? ' done' : '');
-        tag.textContent = (estTraite ? '✅ Traité • ' : '🟡 ') + (item.type || 'Correction');
+        tag.textContent = (estTraite ? 'Traité • ' : 'Nouveau • ') + (item.type || 'Correction');
+
         const meta = document.createElement('span');
         meta.className = 'meta';
         meta.textContent = `${item.auteur || 'Anonyme'} • ${formaterDate(item.date)}`;
@@ -231,7 +229,22 @@
 
         const info = document.createElement('div');
         info.className = 'meta';
-        info.textContent = `📘 ${item.livre || '-'}  |  📄 ${item.page || '-'}`;
+
+        const pBook = document.createElement('span');
+        pBook.className = 'meta-part';
+        pBook.innerHTML = '<i data-lucide="book-open"></i>';
+        const tBook = document.createElement('span');
+        tBook.textContent = item.livre || '-';
+        pBook.appendChild(tBook);
+
+        const pPage = document.createElement('span');
+        pPage.className = 'meta-part';
+        pPage.innerHTML = '<i data-lucide="file-text"></i>';
+        const tPage = document.createElement('span');
+        tPage.textContent = item.page || '-';
+        pPage.appendChild(tPage);
+
+        info.append(pBook, pPage);
 
         const body = document.createElement('div');
         body.className = 'body';
@@ -239,25 +252,44 @@
 
         const foot = document.createElement('div');
         foot.className = 'item-foot';
+
         const btnOk = document.createElement('button');
         btnOk.className = 'btn btn-ok';
-        btnOk.textContent = estTraite ? '↩ Rouvrir' : '✅ Marquer traitée';
-        btnOk.onclick = () => actionItem(item.id, 'toggle');
+        btnOk.type = 'button';
+        btnOk.innerHTML = estTraite
+          ? '<i data-lucide="rotate-ccw"></i><span>Rouvrir</span>'
+          : '<i data-lucide="check"></i><span>Marquer traitée</span>';
+        btnOk.onclick = () => actionItem(item.id, 'toggle', btnOk);
 
         const btnDel = document.createElement('button');
         btnDel.className = 'btn btn-del';
-        btnDel.textContent = '🗑️ Supprimer';
+        btnDel.type = 'button';
+        btnDel.innerHTML = '<i data-lucide="trash-2"></i><span>Supprimer</span>';
         btnDel.onclick = () => {
-          if (confirm('Supprimer cette suggestion ?')) actionItem(item.id, 'delete');
+          if (confirm('Supprimer cette suggestion ?')) actionItem(item.id, 'delete', btnDel);
         };
-        foot.append(btnOk, btnDel);
 
+        foot.append(btnOk, btnDel);
         div.append(head, info, body, foot);
         listeEl.appendChild(div);
       });
+
+      renderIcons();
     }
 
-    charger();
+    document.addEventListener('DOMContentLoaded', () => {
+      renderIcons();
+      document.getElementById('btnRefresh').onclick = charger;
+      document.querySelectorAll('.tab').forEach(tab => {
+        tab.onclick = () => {
+          filtre = tab.dataset.filter;
+          document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+          tab.classList.add('active');
+          afficher();
+        };
+      });
+      charger();
+    });
   </script>
 </body>
 </html>
