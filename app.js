@@ -2102,6 +2102,17 @@ RÈGLES STRICTES :
     if (panelInstall) panelInstall.style.display = 'none';
     el.statusBar.textContent = '✅ VoxPDF installé sur ton appareil !';
   });
+  const btnFeedback = document.getElementById('btnFeedback');
+  if (btnFeedback) {
+    btnFeedback.onclick = (e) => {
+      if (!pdfDoc) return;
+      e.preventDefault();
+      const q = new URLSearchParams();
+      q.set('book', pdfNom);
+      q.set('page', el.modeResume.checked ? 'Mode Résumé' : `Page ${currentPage}`);
+      location.href = 'suggestions.html?' + q.toString();
+    };
+  }
 
   // Restaurer automatiquement le dernier livre au démarrage
   restaurerLivreSauvegarde();
