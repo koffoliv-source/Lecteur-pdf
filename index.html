@@ -4,6 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="theme-color" content="#060913">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="VoxPDF">
   <title>VoxPDF Studio — Lecteur Audio Mobile</title>
   <link rel="stylesheet" href="style.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
@@ -24,6 +30,7 @@
         </div>
         <div class="top-actions">
           <span class="pill-mini" id="sleepCountdown" style="display:none;">🌙 00:00</span>
+          <button class="btn-icon btn-install" id="btnInstallApp" type="button" style="display:none;">📲 Installer</button>
           <button class="btn-icon btn-open-drawer" id="btnOpenDrawer" type="button">⚙️ Réglages</button>
         </div>
       </header>
@@ -94,6 +101,14 @@
           <span class="mini-badge" id="badgeWake">Écran éveillé</span>
           <span class="mini-badge" id="badgeBg">Arrière-plan</span>
           <span class="mini-badge" id="badgeNet">En ligne</span>
+        </div>
+      </div>
+
+      <div class="panel" id="panelInstall" style="display:none;">
+        <span class="panel-title">📲 Application</span>
+        <button class="btn-icon btn-install" id="btnInstallDrawer" type="button" style="width:100%; justify-content:center; display:none;">📲 Installer l'application</button>
+        <div id="iosInstallHint" style="display:none; font-size:12px; color:#cbd5e1; line-height:1.45;">
+          Sur <strong>iPhone / iPad</strong> : appuie sur <strong>Partager</strong> (⬆️) dans Safari puis sur <strong>« Sur l'écran d'accueil »</strong>.
         </div>
       </div>
 
