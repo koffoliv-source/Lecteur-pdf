@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#060913">
+  <title>VoxPDF Studio — Lecteur Audio Mobile</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <!-- COLONNE PRINCIPALE (LECTURE + CONTRÔLES AU POUCE) -->
+    <main class="main-col">
+      <header class="topbar">
+        <div class="top-left">
+          <div class="logo-badge">🎧</div>
+          <div class="top-titles">
+            <div class="top-book" id="bookTitle">VoxPDF Studio</div>
+            <div class="top-meta" id="bookProgressText">Charge un livre PDF pour commencer</div>
+          </div>
+        </div>
+        <div class="top-actions">
+          <span class="pill-mini" id="sleepCountdown" style="display:none;">🌙 00:00</span>
+          <button class="btn-icon btn-open-drawer" id="btnOpenDrawer" type="button">⚙️ Réglages</button>
+        </div>
+      </header>
+
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+
+      <!-- ZONE DE LECTURE MAXIMISÉE -->
+      <section class="reader-stage">
+        <div class="reader-subbar">
+          <span class="mode-tag" id="modeTag">📖 Livre complet</span>
+          <div class="reader-tools">
+            <button class="btn-tiny" id="btnRegenererResume" type="button" style="display:none;">🔄 Régénérer</button>
+            <button class="btn-tiny" id="btnCopierResume" type="button" style="display:none;">📋 Copier</button>
+            <button class="btn-tiny" id="btnFontMinus" type="button">A-</button>
+            <button class="btn-tiny" id="btnFontPlus" type="button">A+</button>
+          </div>
+        </div>
+
+        <div id="dropZoneWrap">
+          <div class="dropzone" id="dropZone">
+            <input type="file" id="pdfInput" accept="application/pdf">
+            <div class="dz-icon">📘</div>
+            <div class="dz-title">Ouvrir un livre PDF</div>
+            <div class="dz-sub">
+              Touche ici ou glisse ton fichier.<br>
+              Le livre reste mémorisé jusqu'à ce que tu le changes et continue même hors ligne.
+            </div>
+          </div>
+        </div>
+
+        <div id="textePage"></div>
+      </section>
+
+      <!-- BARRE AUDIO BASSE (MOBILE-FIRST) -->
+      <footer class="player-dock">
+        <div class="status-line">
+          <div class="eq" id="eqAnim"><span></span><span></span><span></span></div>
+          <span id="statusBar">Prêt — ouvre un livre PDF.</span>
+        </div>
+
+        <div class="dock-controls">
+          <button class="dock-btn dock-pill" id="btnQuickResume" type="button" title="Activer/Désactiver le résumé">✨ Résumé</button>
+          <button class="dock-btn" id="btnPrevPhrase" type="button" title="Phrase précédente">⏮</button>
+          <button class="dock-btn dock-play" id="btnPlayPause" type="button">▶ Écouter</button>
+          <button class="dock-btn" id="btnNextPhrase" type="button" title="Phrase suivante">⏭</button>
+          <button class="dock-btn" id="btnStop" type="button" title="Arrêter">⏹</button>
+          <button class="dock-btn dock-pill" id="btnQuickSleep" type="button" title="Mode sommeil (1h / 2h / 3h)">🌙</button>
+        </div>
+      </footer>
+    </main>
+
+    <!-- BACKDROP MOBILE -->
+    <div class="drawer-backdrop" id="drawerBackdrop"></div>
+
+    <!-- PANNEAU LATÉRAL DES PARAMÈTRES -->
+    <aside class="sidebar" id="sideDrawer">
+      <div class="sidebar-header">
+        <h2>⚙️ Réglages du lecteur</h2>
+        <button class="btn-icon btn-close-drawer" id="btnCloseDrawer" type="button">✕</button>
+      </div>
+
+      <div class="panel">
+        <span class="panel-title">📘 Livre mémorisé</span>
+        <button class="btn-icon" id="btnChangePdf" type="button" style="width:100%; justify-content:center;">📂 Changer de PDF</button>
+        <div class="status-badges">
+          <span class="mini-badge" id="badgeWake">Écran éveillé</span>
+          <span class="mini-badge" id="badgeBg">Arrière-plan</span>
+          <span class="mini-badge" id="badgeNet">En ligne</span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <span class="panel-title">📑 Navigation &amp; Chapitres</span>
+        <div class="row-flex">
+          <button class="btn-icon" id="btnPrevPage" type="button" style="flex:1; justify-content:center;">⬅ Préc.</button>
+          <input type="number" id="pageNum" value="1" min="1" style="width:72px; text-align:center;">
+          <span style="font-size:12.5px; color:var(--text-muted);">/ <span id="totalPages">0</span></span>
+          <button class="btn-icon" id="btnNextPage" type="button" style="flex:1; justify-content:center;">Suiv. ➡</button>
+        </div>
+        <button class="btn-icon" id="btnGoPage" type="button" style="width:100%; justify-content:center;">Aller à cette page</button>
+        <select id="listeChapitres">
+          <option value="">Chapitres : charge un PDF...</option>
+        </select>
+      </div>
+
+      <div class="panel">
+        <span class="panel-title">🗣 Voix &amp; Vitesse</span>
+        <select id="voix"></select>
+        <div class="row-flex">
+          <input type="range" id="vitesse" min="0.7" max="1.5" step="0.05" value="1.0">
+          <span class="speed-pill"><span id="vVal">1.0</span>x</span>
+        </div>
+        <div class="presets" id="speedPresets">
+          <button class="preset-btn" type="button" data-rate="0.85">0.85x</button>
+          <button class="preset-btn" type="button" data-rate="1.0">1.0x</button>
+          <button class="preset-btn" type="button" data-rate="1.15">1.15x</button>
+          <button class="preset-btn" type="button" data-rate="1.3">1.3x</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <span class="panel-title">🌙 Mode Sommeil (Arrêt auto)</span>
+        <select id="sleepSelect">
+          <option value="0">Désactivé (lecture continue)</option>
+          <option value="60">Arrêter après 1 heure</option>
+          <option value="120">Arrêter après 2 heures</option>
+          <option value="180">Arrêter après 3 heures</option>
+        </select>
+      </div>
+
+      <div class="panel">
+        <span class="panel-title">✨ Modes &amp; Confort</span>
+        <label class="switch-row">
+          <span>Mode Résumé du livre</span>
+          <span class="switch">
+            <input type="checkbox" id="modeResume">
+            <span class="slider purple"></span>
+          </span>
+        </label>
+        <label class="switch-row">
+          <span>Lecture intelligente (phrases finies)</span>
+          <span class="switch">
+            <input type="checkbox" id="modeIntelligent" checked>
+            <span class="slider"></span>
+          </span>
+        </label>
+        <label class="switch-row">
+          <span>Maintenir l'écran éveillé</span>
+          <span class="switch">
+            <input type="checkbox" id="garderEcran" checked>
+            <span class="slider"></span>
+          </span>
+        </label>
+      </div>
+
+      <div class="panel">
+        <details class="advanced-ia">
+          <summary>🤖 Option avancée : IA personnalisée</summary>
+          <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+            <span style="font-size:11.5px; line-height:1.4;">
+              Sans clé, le lecteur génère déjà un résumé automatique. Tu peux aussi connecter ta propre clé Gemini/Groq.
+            </span>
+            <select id="aiProvider">
+              <option value="gemini">Google Gemini</option>
+              <option value="groq">Groq (Llama 3.3)</option>
+              <option value="openai">OpenAI (GPT-4o-mini)</option>
+            </select>
+            <input type="password" id="aiKey" placeholder="Clé API optionnelle...">
+            <select id="aiLength">
+              <option value="court">Résumé court (~2-3 min)</option>
+              <option value="standard" selected>Résumé standard (~5 min)</option>
+              <option value="detaille">Résumé complet (~8-10 min)</option>
+            </select>
+            <button class="btn-icon btn-save-ia" id="btnSaveIA" type="button">✅ Enregistrer &amp; Générer</button>
+          </div>
+        </details>
+      </div>
+    </aside>
+  </div>
+</body>
+</html>
