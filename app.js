@@ -10,6 +10,25 @@ document.addEventListener('DOMContentLoaded', () => {
       'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   }
 
+  function renderLucide() {
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons();
+    }
+  }
+
+  function swapLucideIcon(containerEl, iconName) {
+    if (!containerEl) return;
+    const oldIcon = containerEl.querySelector('svg.lucide, i[data-lucide]');
+    if (oldIcon) {
+      const i = document.createElement('i');
+      i.setAttribute('data-lucide', iconName);
+      oldIcon.replaceWith(i);
+      renderLucide();
+    }
+  }
+
+  renderLucide();
+
   // Enregistrement optionnel du Service Worker si hébergé en ligne avec sw.js
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     fetch('./sw.js', { method: 'HEAD' })
@@ -31,7 +50,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let utteranceToken = 0;
   let loadSessionId = 0;
   let summaryGenId = 0;
-  let etatLecture = 'stopped'; // 'stopped' | 'playing' | 'paused'
+  let etatLecture = 'stopped';
   let currentUtterance = null;
   let currentPhrases = [];
   let activePhraseIdx = 0;
@@ -57,8 +76,10 @@ document.addEventListener('DOMContentLoaded', () => {
     bookTitle: document.getElementById('bookTitle'),
     bookProgressText: document.getElementById('bookProgressText'),
     sleepCountdown: document.getElementById('sleepCountdown'),
+    sleepCountdownText: document.getElementById('sleepCountdownText'),
     progressFill: document.getElementById('progressFill'),
     modeTag: document.getElementById('modeTag'),
+    modeTagText: document.getElementById('modeTagText'),
     btnRegenererResume: document.getElementById('btnRegenererResume'),
     btnCopierResume: document.getElementById('btnCopierResume'),
     btnFontMinus: document.getElementById('btnFontMinus'),
@@ -70,11 +91,14 @@ document.addEventListener('DOMContentLoaded', () => {
     eqAnim: document.getElementById('eqAnim'),
     statusBar: document.getElementById('statusBar'),
     btnQuickResume: document.getElementById('btnQuickResume'),
+    btnQuickResumeText: document.getElementById('btnQuickResumeText'),
     btnPrevPhrase: document.getElementById('btnPrevPhrase'),
     btnPlayPause: document.getElementById('btnPlayPause'),
+    btnPlayPauseText: document.getElementById('btnPlayPauseText'),
     btnNextPhrase: document.getElementById('btnNextPhrase'),
     btnStop: document.getElementById('btnStop'),
     btnQuickSleep: document.getElementById('btnQuickSleep'),
+    btnQuickSleepText: document.getElementById('btnQuickSleepText'),
     drawerBackdrop: document.getElementById('drawerBackdrop'),
     sideDrawer: document.getElementById('sideDrawer'),
     btnOpenDrawer: document.getElementById('btnOpenDrawer'),
@@ -99,7 +123,16 @@ document.addEventListener('DOMContentLoaded', () => {
     aiProvider: document.getElementById('aiProvider'),
     aiKey: document.getElementById('aiKey'),
     aiLength: document.getElementById('aiLength'),
-    btnSaveIA: document.getElementById('btnSaveIA')
+    btnSaveIA: document.getElementById('btnSaveIA'),
+    btnFeedback: document.getElementById('btnFeedback'),
+    installBanner: document.getElementById('installBanner'),
+    installBannerText: document.getElementById('installBannerText'),
+    btnInstallBanner: document.getElementById('btnInstallBanner'),
+    btnDismissInstall: document.getElementById('btnDismissInstall'),
+    btnCloseInstall: document.getElementById('btnCloseInstall'),
+    panelInstall: document.getElementById('panelInstall'),
+    btnInstallDrawer: document.getElementById('btnInstallDrawer'),
+    iosInstallHint: document.getElementById('iosInstallHint')
   };
 
   // =========================================================================
@@ -114,9 +147,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const req = indexedDB.open(DB_NAME, 1);
       req.onupgradeneeded = () => {
         const db = req.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME);
-        }
+        if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -166,7 +197,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // =========================================================================
-  // --- STATUT RÉSEAU (EN LIGNE / HORS-LIGNE) ---
+  // --- STATUT RÉSEAU ---
   // =========================================================================
   function majBadgeReseau() {
     const enLigne = navigator.onLine;
@@ -179,7 +210,7 @@ document.addEventListener('DOMContentLoaded', () => {
   majBadgeReseau();
 
   // =========================================================================
-  // --- TIROIR LATÉRAL MOBILE ---
+  // --- TIROIR LATÉRAL ---
   // =========================================================================
   function ouvrirDrawer(ouvrir) {
     el.sideDrawer.classList.toggle('open', ouvrir);
@@ -201,14 +232,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (sleepRemainingSec > 0) {
       el.sleepCountdown.style.display = 'inline-flex';
       el.sleepCountdown.classList.add('sleep-on');
-      el.sleepCountdown.textContent = `🌙 ${formaterDureeSommeil(sleepRemainingSec)}`;
+      el.sleepCountdownText.textContent = formaterDureeSommeil(sleepRemainingSec);
       el.btnQuickSleep.classList.add('sleep-on');
-      el.btnQuickSleep.textContent = `🌙 ${Math.ceil(sleepRemainingSec / 3600)}h`;
+      el.btnQuickSleepText.textContent = `${Math.ceil(sleepRemainingSec / 3600)}h`;
     } else {
       el.sleepCountdown.style.display = 'none';
       el.sleepCountdown.classList.remove('sleep-on');
       el.btnQuickSleep.classList.remove('sleep-on');
-      el.btnQuickSleep.textContent = '🌙';
+      el.btnQuickSleepText.textContent = '';
     }
   }
 
@@ -228,7 +259,7 @@ document.addEventListener('DOMContentLoaded', () => {
     majUISommeil();
 
     if (pdfDoc) {
-      el.statusBar.textContent = `🌙 Mode sommeil activé : arrêt automatique dans ${minutes / 60}h.`;
+      el.statusBar.textContent = `Mode sommeil activé : arrêt automatique dans ${minutes / 60}h.`;
     }
 
     sleepInterval = setInterval(() => {
@@ -240,7 +271,7 @@ document.addEventListener('DOMContentLoaded', () => {
         el.sleepSelect.value = '0';
         majUISommeil();
         arreter();
-        el.statusBar.textContent = '🌙 Mode sommeil terminé — lecture arrêtée automatiquement.';
+        el.statusBar.textContent = 'Mode sommeil terminé — lecture arrêtée automatiquement.';
         return;
       }
       majUISommeil();
@@ -252,7 +283,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const ordre = [0, 60, 120, 180];
     const next = ordre[(ordre.indexOf(cur) + 1) % ordre.length];
     demarrerSleepTimer(next);
-    if (next === 0 && pdfDoc) el.statusBar.textContent = '🌙 Mode sommeil désactivé.';
+    if (next === 0 && pdfDoc) el.statusBar.textContent = 'Mode sommeil désactivé.';
   }
 
   // =========================================================================
@@ -433,7 +464,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const estTop = scoreVoix(v) >= 90;
       const tagLocal = v.localService ? ' [Hors-ligne OK]' : '';
       opt.value = v.name;
-      opt.textContent = `${estTop ? '⭐ ' : ''}${v.name} (${v.lang})${tagLocal}`;
+      opt.textContent = `${estTop ? 'Recommandée — ' : ''}${v.name} (${v.lang})${tagLocal}`;
       el.voix.appendChild(opt);
     });
 
@@ -446,7 +477,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const selected = voices.find(x => x.name === el.voix.value) || voices[0] || null;
     if (!selected) return null;
 
-    // Si hors ligne et voix choisie nécessite le cloud, bascule auto vers la meilleure voix locale !
     if ((forcerHorsLigne || !navigator.onLine) && !selected.localService) {
       const localFr = voices.find(v => v.localService && v.lang.toLowerCase().startsWith('fr'));
       if (localFr) return localFr;
@@ -578,7 +608,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function chargerBufferPDF(buffer, fileName, fileSize, estNouveau = false) {
     if (typeof pdfjsLib === 'undefined') {
-      el.statusBar.textContent = '⚠️ Librairie PDF non chargée (connexion requise au tout premier chargement).';
+      el.statusBar.textContent = 'Librairie PDF non chargée (connexion requise au tout premier chargement).';
       return;
     }
 
@@ -593,10 +623,9 @@ document.addEventListener('DOMContentLoaded', () => {
     pdfNom = fileName.replace(/\.pdf$/i, '');
     el.bookTitle.textContent = pdfNom;
     el.statusBar.textContent = estNouveau
-      ? '⏳ Ouverture et repérage du vrai début du livre...'
-      : '📘 Restauration du livre mémorisé...';
+      ? 'Ouverture et repérage du vrai début du livre...'
+      : 'Restauration du livre mémorisé...';
 
-    // Toujours passer une copie pour ne pas détacher le buffer en cache
     const dataView = new Uint8Array(buffer.slice(0));
     pdfDoc = await pdfjsLib.getDocument({ data: dataView }).promise;
     if (myLoad !== loadSessionId) return;
@@ -620,7 +649,6 @@ document.addEventListener('DOMContentLoaded', () => {
     el.totalPages.textContent = pdfDoc.numPages;
     el.pageNum.max = pdfDoc.numPages;
 
-    // Restaurer un résumé déjà généré pour ce livre s'il existe
     const savedSummary = await dbGet('currentSummary');
     if (savedSummary && savedSummary.bookSignature === currentBookSignature && savedSummary.summary) {
       cachedSummary = savedSummary.summary;
@@ -629,8 +657,8 @@ document.addEventListener('DOMContentLoaded', () => {
     await preparerEtAfficherPage(currentPage, false);
 
     el.statusBar.textContent = (bookFirstRealPage > 1 && currentPage === bookFirstRealPage)
-      ? `📘 Début réel détecté à la page ${bookFirstRealPage} (sommaire & couverture ignorés).`
-      : `📘 Prêt (Page ${currentPage}/${pdfDoc.numPages}).`;
+      ? `Début réel détecté à la page ${bookFirstRealPage} (sommaire et couverture ignorés).`
+      : `Prêt — Page ${currentPage}/${pdfDoc.numPages}.`;
 
     detecterChapitres(myLoad);
   }
@@ -640,9 +668,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (saved && saved.buffer && saved.name) {
       try {
         await chargerBufferPDF(saved.buffer, saved.name, saved.size || 0, false);
-      } catch {
-        // Si échec, laisser la zone de dépôt visible
-      }
+      } catch {}
     }
   }
 
@@ -664,7 +690,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // --- DÉTECTION DES CHAPITRES ---
   // =========================================================================
   async function detecterChapitres(myLoad) {
-    el.listeChapitres.innerHTML = '<option value="">🔍 Analyse des chapitres...</option>';
+    el.listeChapitres.innerHTML = '<option value="">Analyse des chapitres...</option>';
     const chapitres = [];
 
     try {
@@ -681,7 +707,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const pageNum = idx + 1;
                 const titreClean = item.title.trim();
                 if (pageNum >= bookFirstRealPage && !/^(sommaire|table des matières|contents|couverture|copyright)\b/i.test(titreClean)) {
-                  chapitres.push({ titre: (niveau > 0 ? '  ↳ ' : '') + titreClean, page: pageNum });
+                  chapitres.push({ titre: (niveau > 0 ? '↳ ' : '') + titreClean, page: pageNum });
                 }
               }
             } catch {}
@@ -1098,7 +1124,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (myGenId !== summaryGenId) return null;
       if ((p - startPage) % 6 === 0 || p === totalPages) {
         const pct = Math.round(((p - startPage + 1) / Math.max(1, totalPages - startPage + 1)) * 55);
-        el.statusBar.textContent = `⏳ Analyse du livre : ${pct}% (p.${p}/${totalPages})...`;
+        el.statusBar.textContent = `Analyse du livre : ${pct}% (p.${p}/${totalPages})...`;
       }
 
       const raw = await getPageRaw(p);
@@ -1189,7 +1215,7 @@ RÈGLES STRICTES :
         });
         const data = await resp.json().catch(() => ({}));
         if (resp.status === 429 && tentative === 0) {
-          el.statusBar.textContent = '⏳ Pause courte (quota)... reprise dans 8s...';
+          el.statusBar.textContent = 'Pause courte (quota)... reprise dans 8s...';
           await new Promise(r => setTimeout(r, 8000));
           continue;
         }
@@ -1220,7 +1246,7 @@ RÈGLES STRICTES :
       })
     });
     if (resp.status === 429 && tentative < 2) {
-      el.statusBar.textContent = '⏳ Pause courte... reprise dans 6s...';
+      el.statusBar.textContent = 'Pause courte... reprise dans 6s...';
       await new Promise(r => setTimeout(r, 6000));
       return appelerOpenAICompatible(url, model, apiKey, userPrompt, tentative + 1);
     }
@@ -1318,7 +1344,7 @@ RÈGLES STRICTES :
 
     const cibleLongueur = instructionsLongueur();
     if (tranches.length === 1) {
-      el.statusBar.textContent = '✨ Rédaction du résumé fluide...';
+      el.statusBar.textContent = 'Rédaction du résumé fluide...';
       const prompt = `Voici le texte intégral d'un livre intitulé "${pdfNom}".\nRédige une véritable contraction de texte en français d'une longueur d'${cibleLongueur}, en paragraphes continus sans aucun titre ni liste, qui permet à un auditeur qui n'a pas lu le livre de comprendre toute son essence, sa logique et ses enseignements :\n\n${tranches[0]}`;
       const rep = await appelerIA(prompt);
       if (myGenId !== summaryGenId) return null;
@@ -1329,20 +1355,20 @@ RÈGLES STRICTES :
     for (let i = 0; i < tranches.length; i++) {
       if (myGenId !== summaryGenId) return null;
       const pct = 55 + Math.round(((i + 1) / (tranches.length + 1)) * 35);
-      el.statusBar.textContent = `✨ Synthèse partie ${i + 1}/${tranches.length} (${pct}%)...`;
+      el.statusBar.textContent = `Synthèse partie ${i + 1}/${tranches.length} (${pct}%)...`;
       const pPrompt = `Voici la partie ${i + 1} sur ${tranches.length} du livre "${pdfNom}". Contracte-la en 2 ou 3 paragraphes fluides et explicites (sans titre, sans liste, entièrement reformulés avec tes mots) en expliquant toutes les idées essentielles et les arguments développés :\n\n${tranches[i]}`;
       synthesesParties.push(await appelerIA(pPrompt));
     }
 
     if (myGenId !== summaryGenId) return null;
-    el.statusBar.textContent = '✨ Finalisation du résumé...';
+    el.statusBar.textContent = 'Finalisation du résumé...';
     const finalPrompt = `Voici les contractions successives des différentes parties du livre "${pdfNom}". Unifie-les en UNE SEULE contraction de texte parfaitement fluide, naturelle à écouter, d'${cibleLongueur}, en paragraphes continus sans aucun titre, sans répétition et avec des transitions soignées, afin que l'auditeur comprenne tout le livre du début à la fin :\n\n${synthesesParties.join('\n\n')}`;
     const finalOut = await appelerIA(finalPrompt);
     if (myGenId !== summaryGenId) return null;
     return nettoyerContractionIA(finalOut);
   }
 
-  // --- CONDENSÉ AUTOMATIQUE DIRECT (SANS CLÉ REQUISE / HORS-LIGNE) ---
+  // --- CONDENSÉ AUTOMATIQUE DIRECT ---
   const STOPWORDS = new Set([
     'alors','ainsi','apres','après','assez','aussi','autre','autres','avant','avec','avoir','beaucoup',
     'bien','car','ceci','cela','celle','celles','celui','cependant','certains','cette','ceux','chaque',
@@ -1429,11 +1455,13 @@ RÈGLES STRICTES :
   function setModeResumeUI(actif) {
     el.modeResume.checked = actif;
     el.btnQuickResume.classList.toggle('resume-on', actif);
-    el.btnQuickResume.textContent = actif ? '📘 Livre' : '✨ Résumé';
+    swapLucideIcon(el.btnQuickResume, actif ? 'book-open' : 'sparkles');
+    el.btnQuickResumeText.textContent = actif ? 'Livre' : 'Résumé';
     el.modeTag.classList.toggle('summary', actif);
-    el.modeTag.textContent = actif ? '✨ Mode Résumé' : '📖 Livre complet';
-    el.btnCopierResume.style.display = actif ? 'inline-block' : 'none';
-    el.btnRegenererResume.style.display = actif ? 'inline-block' : 'none';
+    swapLucideIcon(el.modeTag, actif ? 'sparkles' : 'book-open');
+    el.modeTagText.textContent = actif ? 'Mode Résumé' : 'Livre complet';
+    el.btnCopierResume.style.display = actif ? 'inline-flex' : 'none';
+    el.btnRegenererResume.style.display = actif ? 'inline-flex' : 'none';
     majBoutonsEtat();
   }
 
@@ -1475,7 +1503,7 @@ RÈGLES STRICTES :
     summaryGenId++;
     const myGen = summaryGenId;
 
-    el.textePage.textContent = '⏳ Préparation du résumé du livre en cours...';
+    el.textePage.textContent = 'Préparation du résumé du livre en cours...';
     const extrait = await extraireTexteReelLivre(myGen);
     if (!extrait || myGen !== summaryGenId || !el.modeResume.checked) return;
 
@@ -1503,7 +1531,7 @@ RÈGLES STRICTES :
     });
 
     afficherResumeDansLecteur(cachedSummary);
-    el.statusBar.textContent = `✨ Résumé prêt (${cachedSummary.paragraphs.length} paragraphes) — appuie sur « ▶ Écouter » !`;
+    el.statusBar.textContent = `Résumé prêt (${cachedSummary.paragraphs.length} paragraphes) — appuie sur Écouter.`;
 
     if (autoPlay) {
       sessionId++;
@@ -1524,7 +1552,7 @@ RÈGLES STRICTES :
 
     if (cachedSummary) {
       afficherResumeDansLecteur(cachedSummary);
-      el.statusBar.textContent = `✨ Résumé prêt (${cachedSummary.paragraphs.length} paragraphes).`;
+      el.statusBar.textContent = `Résumé prêt (${cachedSummary.paragraphs.length} paragraphes).`;
       if (autoPlay) {
         sessionId++;
         etatLecture = 'playing';
@@ -1545,7 +1573,7 @@ RÈGLES STRICTES :
 
     currentPage = Math.max(bookFirstRealPage, bookSavedPage || currentPage || 1);
     await preparerEtAfficherPage(currentPage, false);
-    el.statusBar.textContent = `📖 Livre complet — Page ${currentPage}/${pdfDoc.numPages}`;
+    el.statusBar.textContent = `Livre complet — Page ${currentPage}/${pdfDoc.numPages}`;
 
     if (autoPlay) {
       sessionId++;
@@ -1569,9 +1597,12 @@ RÈGLES STRICTES :
     if (!cachedSummary) return;
     const texte = cachedSummary.paragraphs.map(para => para.join(' ')).join('\n\n').trim();
     navigator.clipboard.writeText(texte).then(() => {
-      const old = el.btnCopierResume.textContent;
-      el.btnCopierResume.textContent = '✅ Copié';
-      setTimeout(() => el.btnCopierResume.textContent = old, 1500);
+      const span = el.btnCopierResume.querySelector('span');
+      if (span) {
+        const old = span.textContent;
+        span.textContent = 'Copié';
+        setTimeout(() => { span.textContent = old; }, 1500);
+      }
     }).catch(() => {});
   }
 
@@ -1633,14 +1664,17 @@ RÈGLES STRICTES :
     el.eqAnim.classList.remove('active');
 
     if (etatLecture === 'playing') {
-      el.btnPlayPause.textContent = '⏸ Pause';
+      swapLucideIcon(el.btnPlayPause, 'pause');
+      el.btnPlayPauseText.textContent = 'Pause';
       el.btnPlayPause.classList.add('paused');
       el.eqAnim.classList.add('active');
     } else if (etatLecture === 'paused') {
-      el.btnPlayPause.textContent = '▶ Reprendre';
+      swapLucideIcon(el.btnPlayPause, 'play');
+      el.btnPlayPauseText.textContent = 'Reprendre';
       if (resumeOn) el.btnPlayPause.classList.add('summary-theme');
     } else {
-      el.btnPlayPause.textContent = '▶ Écouter';
+      swapLucideIcon(el.btnPlayPause, 'play');
+      el.btnPlayPauseText.textContent = 'Écouter';
       if (resumeOn) el.btnPlayPause.classList.add('summary-theme');
     }
   }
@@ -1687,7 +1721,7 @@ RÈGLES STRICTES :
   async function lirePage(num, skipDebut, mySession) {
     if (mySession !== sessionId || etatLecture !== 'playing' || !pdfDoc) return;
     if (num > pdfDoc.numPages) {
-      el.statusBar.textContent = '✅ Fin du livre atteinte.';
+      el.statusBar.textContent = 'Fin du livre atteinte.';
       arreter();
       return;
     }
@@ -1709,7 +1743,7 @@ RÈGLES STRICTES :
 
     if (phraseIdx >= currentPhrases.length) {
       if (resumeOn) {
-        el.statusBar.textContent = '✅ Fin du résumé atteinte.';
+        el.statusBar.textContent = 'Fin du résumé atteinte.';
         arreter();
       } else {
         lirePage(currentPage + 1, skipNextPageOpening, mySession);
@@ -1727,7 +1761,7 @@ RÈGLES STRICTES :
     let retriedOfflineForSeg = false;
 
     el.statusBar.textContent = resumeOn
-      ? `✨ Résumé — Phrase ${phraseIdx + 1}/${currentPhrases.length}`
+      ? `Résumé — Phrase ${phraseIdx + 1}/${currentPhrases.length}`
       : `Page ${currentPage}/${pdfDoc.numPages} — Phrase ${phraseIdx + 1}/${currentPhrases.length}`;
 
     function lireSegment(forcerVoixLocale = false) {
@@ -1764,7 +1798,6 @@ RÈGLES STRICTES :
 
         if (myToken !== utteranceToken || mySession !== sessionId || etatLecture !== 'playing') return;
 
-        // Si voix en ligne a échoué (réseau perdu), réessayer immédiatement avec la voix locale hors-ligne !
         if (enErreur && v && !v.localService && !retriedOfflineForSeg) {
           retriedOfflineForSeg = true;
           lireSegment(true);
@@ -1816,8 +1849,8 @@ RÈGLES STRICTES :
       libererWakeLock();
       majBoutonsEtat();
       el.statusBar.textContent = resumeOn
-        ? `⏸ Résumé en pause — Phrase ${activePhraseIdx + 1}/${currentPhrases.length}`
-        : `⏸ En pause — p.${currentPage}/${pdfDoc.numPages}, Phrase ${activePhraseIdx + 1}/${currentPhrases.length}`;
+        ? `Résumé en pause — Phrase ${activePhraseIdx + 1}/${currentPhrases.length}`
+        : `En pause — p.${currentPage}/${pdfDoc.numPages}, Phrase ${activePhraseIdx + 1}/${currentPhrases.length}`;
     } else if (etatLecture === 'paused') {
       etatLecture = 'playing';
       majBoutonsEtat();
@@ -1825,7 +1858,7 @@ RÈGLES STRICTES :
       synth.resume();
 
       el.statusBar.textContent = resumeOn
-        ? `✨ Résumé — Phrase ${activePhraseIdx + 1}/${currentPhrases.length}`
+        ? `Résumé — Phrase ${activePhraseIdx + 1}/${currentPhrases.length}`
         : `Page ${currentPage}/${pdfDoc.numPages} — Phrase ${activePhraseIdx + 1}/${currentPhrases.length}`;
 
       clearTimeout(resumeCheckTimer);
@@ -2049,62 +2082,8 @@ RÈGLES STRICTES :
     await activerModeResume(false);
   };
 
-  document.addEventListener('keydown', e => {
-    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
-    if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
-    if (!pdfDoc) return;
-    if (e.code === 'Space') { e.preventDefault(); togglePlayPause(); }
-    else if (e.code === 'ArrowRight') { e.preventDefault(); phraseRelative(1); }
-    else if (e.code === 'ArrowLeft') { e.preventDefault(); phraseRelative(-1); }
-  });
-  // --- INSTALLATION PWA (ANDROID / PC / IPHONE) ---
-  let deferredInstallPrompt = null;
-  const btnInstallApp = document.getElementById('btnInstallApp');
-  const btnInstallDrawer = document.getElementById('btnInstallDrawer');
-  const panelInstall = document.getElementById('panelInstall');
-  const iosInstallHint = document.getElementById('iosInstallHint');
-
-  const estDejaInstalle =
-    window.matchMedia('(display-mode: standalone)').matches ||
-    window.navigator.standalone === true;
-
-  if (!estDejaInstalle && /iphone|ipad|ipod/i.test(navigator.userAgent)) {
-    if (panelInstall) panelInstall.style.display = 'flex';
-    if (iosInstallHint) iosInstallHint.style.display = 'block';
-  }
-
-  window.addEventListener('beforeinstallprompt', e => {
-    e.preventDefault();
-    deferredInstallPrompt = e;
-    if (btnInstallApp) btnInstallApp.style.display = 'inline-flex';
-    if (panelInstall) panelInstall.style.display = 'flex';
-    if (btnInstallDrawer) btnInstallDrawer.style.display = 'inline-flex';
-  });
-
-  async function lancerInstallationPWA() {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    const choice = await deferredInstallPrompt.userChoice;
-    if (choice && choice.outcome === 'accepted') {
-      deferredInstallPrompt = null;
-      if (btnInstallApp) btnInstallApp.style.display = 'none';
-      if (btnInstallDrawer) btnInstallDrawer.style.display = 'none';
-      if (panelInstall) panelInstall.style.display = 'none';
-    }
-  }
-
-  if (btnInstallApp) btnInstallApp.onclick = lancerInstallationPWA;
-  if (btnInstallDrawer) btnInstallDrawer.onclick = lancerInstallationPWA;
-
-  window.addEventListener('appinstalled', () => {
-    deferredInstallPrompt = null;
-    if (btnInstallApp) btnInstallApp.style.display = 'none';
-    if (panelInstall) panelInstall.style.display = 'none';
-    el.statusBar.textContent = '✅ VoxPDF installé sur ton appareil !';
-  });
-  const btnFeedback = document.getElementById('btnFeedback');
-  if (btnFeedback) {
-    btnFeedback.onclick = (e) => {
+  if (el.btnFeedback) {
+    el.btnFeedback.onclick = (e) => {
       if (!pdfDoc) return;
       e.preventDefault();
       const q = new URLSearchParams();
@@ -2114,6 +2093,85 @@ RÈGLES STRICTES :
     };
   }
 
-  // Restaurer automatiquement le dernier livre au démarrage
+  document.addEventListener('keydown', e => {
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+    if (!pdfDoc) return;
+    if (e.code === 'Space') { e.preventDefault(); togglePlayPause(); }
+    else if (e.code === 'ArrowRight') { e.preventDefault(); phraseRelative(1); }
+    else if (e.code === 'ArrowLeft') { e.preventDefault(); phraseRelative(-1); }
+  });
+
+  // =========================================================================
+  // --- INFO D'INSTALLATION À L'OUVERTURE (ANDROID / PC / IPHONE) ---
+  // =========================================================================
+  let deferredInstallPrompt = null;
+  const estDejaInstalle =
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+  function fermerBanniereInstall() {
+    if (el.installBanner) el.installBanner.style.display = 'none';
+    sessionStorage.setItem('voxpdf_install_dismissed', '1');
+  }
+
+  if (!estDejaInstalle) {
+    if (isIOS) {
+      if (el.panelInstall) el.panelInstall.style.display = 'flex';
+      if (el.iosInstallHint) el.iosInstallHint.style.display = 'block';
+    }
+
+    if (!sessionStorage.getItem('voxpdf_install_dismissed') && el.installBanner) {
+      if (isIOS) {
+        el.installBannerText.textContent =
+          'Sur iPhone / iPad : appuie sur Partager dans Safari puis sur « Sur l’écran d’accueil » pour installer l’application.';
+        if (el.btnInstallBanner) el.btnInstallBanner.style.display = 'none';
+        if (el.btnDismissInstall) el.btnDismissInstall.textContent = 'Compris';
+      }
+      el.installBanner.style.display = 'flex';
+      renderLucide();
+    }
+  }
+
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (el.panelInstall) el.panelInstall.style.display = 'flex';
+    if (el.btnInstallDrawer) el.btnInstallDrawer.style.display = 'inline-flex';
+    if (el.btnInstallBanner) el.btnInstallBanner.style.display = 'inline-flex';
+  });
+
+  async function lancerInstallationPWA() {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      if (choice && choice.outcome === 'accepted') {
+        deferredInstallPrompt = null;
+        fermerBanniereInstall();
+        if (el.panelInstall) el.panelInstall.style.display = 'none';
+      }
+      return;
+    }
+
+    if (el.installBannerText) {
+      el.installBannerText.textContent =
+        'Ouvre le menu de ton navigateur (en haut à droite) et choisis « Installer l’application » ou « Ajouter à l’écran d’accueil ».';
+    }
+  }
+
+  if (el.btnInstallBanner) el.btnInstallBanner.onclick = lancerInstallationPWA;
+  if (el.btnInstallDrawer) el.btnInstallDrawer.onclick = lancerInstallationPWA;
+  if (el.btnDismissInstall) el.btnDismissInstall.onclick = fermerBanniereInstall;
+  if (el.btnCloseInstall) el.btnCloseInstall.onclick = fermerBanniereInstall;
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    fermerBanniereInstall();
+    if (el.panelInstall) el.panelInstall.style.display = 'none';
+    el.statusBar.textContent = 'VoxPDF installé sur ton appareil.';
+  });
+
+  // Restaurer automatiquement le dernier livre mémorisé
   restaurerLivreSauvegarde();
 });
