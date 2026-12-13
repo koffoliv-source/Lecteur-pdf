@@ -29,7 +29,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   renderLucide();
 
-  // Enregistrement optionnel du Service Worker si hébergé en ligne avec sw.js
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     fetch('./sw.js', { method: 'HEAD' })
       .then(r => { if (r.ok) navigator.serviceWorker.register('./sw.js').catch(() => {}); })
@@ -45,6 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let bookFirstRealPage = 1;
   let bookSavedPage = 1;
   let voices = [];
+  const silentVoiceURIs = new Set();
 
   let sessionId = 0;
   let utteranceToken = 0;
@@ -435,8 +435,12 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // =========================================================================
-  // --- VOIX (CHANGEMENT EN DIRECT + REPLI HORS-LIGNE) & VITESSE ---
+  // --- VOIX (CHANGEMENT EN DIRECT + VOICEURI + REPLI VOIX AUDIBLE) ---
   // =========================================================================
+  function getVoiceId(v) {
+    return v ? (v.voiceURI || `${v.name}__${v.lang}`) : '';
+  }
+
   function scoreVoix(v) {
     const name = v.name.toLowerCase();
     const lang = v.lang.toLowerCase();
@@ -457,31 +461,46 @@ document.addEventListener('DOMContentLoaded', () => {
     const fr = all.filter(v => v.lang.toLowerCase().startsWith('fr')).sort((a, b) => scoreVoix(b) - scoreVoix(a));
     voices = fr.length ? fr : all;
 
-    const savedVoice = localStorage.getItem('pdf_voice');
+    const savedVoiceURI = localStorage.getItem('pdf_voice_uri');
+    const savedVoiceName = localStorage.getItem('pdf_voice');
     el.voix.innerHTML = '';
 
     voices.forEach(v => {
       const opt = document.createElement('option');
       const estTop = scoreVoix(v) >= 90;
       const tagLocal = v.localService ? ' [Hors-ligne OK]' : '';
-      opt.value = v.name;
+      opt.value = getVoiceId(v);
       opt.textContent = `${estTop ? 'Recommandée — ' : ''}${v.name} (${v.lang})${tagLocal}`;
       el.voix.appendChild(opt);
     });
 
-    if (savedVoice && voices.some(v => v.name === savedVoice)) el.voix.value = savedVoice;
+    if (savedVoiceURI && voices.some(v => getVoiceId(v) === savedVoiceURI)) {
+      el.voix.value = savedVoiceURI;
+    } else if (savedVoiceName) {
+      const match = voices.find(v => v.name === savedVoiceName);
+      if (match) el.voix.value = getVoiceId(match);
+    }
   }
   chargerVoix();
   if (synth.onvoiceschanged !== undefined) synth.onvoiceschanged = chargerVoix;
 
   function choisirVoixAdapteeReseau(forcerHorsLigne = false) {
-    const selected = voices.find(x => x.name === el.voix.value) || voices[0] || null;
-    if (!selected) return null;
+    const liveAll = synth.getVoices();
+    const liveFr = liveAll.filter(v => v.lang.toLowerCase().startsWith('fr')).sort((a, b) => scoreVoix(b) - scoreVoix(a));
+    const pool = liveFr.length ? liveFr : liveAll;
+    if (pool.length === 0) return null;
+
+    let selected = pool.find(x => getVoiceId(x) === el.voix.value) || pool[0];
+
+    if (silentVoiceURIs.has(getVoiceId(selected))) {
+      const audible = pool.find(v => !silentVoiceURIs.has(getVoiceId(v)) && (navigator.onLine || v.localService));
+      if (audible) selected = audible;
+    }
 
     if ((forcerHorsLigne || !navigator.onLine) && !selected.localService) {
-      const localFr = voices.find(v => v.localService && v.lang.toLowerCase().startsWith('fr'));
+      const localFr = pool.find(v => v.localService && !silentVoiceURIs.has(getVoiceId(v)) && v.lang.toLowerCase().startsWith('fr'));
       if (localFr) return localFr;
-      const anyLocal = synth.getVoices().find(v => v.localService);
+      const anyLocal = liveAll.find(v => v.localService && !silentVoiceURIs.has(getVoiceId(v)));
       if (anyLocal) return anyLocal;
     }
     return selected;
@@ -506,7 +525,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (mySession === sessionId && etatLecture === 'playing') {
           lireDepuis(pIdx, sIdx, mySession);
         }
-      }, 70);
+      }, 90);
     }, immediat ? 10 : 180);
   }
 
@@ -742,9 +761,9 @@ document.addEventListener('DOMContentLoaded', () => {
         for (let i = 0; i < Math.min(lignes.length, 10); i++) {
           const l = lignes[i];
           if (regexTitre.test(l) || (l.length < 40 && regexSpeciaux.test(l))) {
-            let titre = l;
+            let titre = convertirRomainsChapitre(normaliserCassePathologique(l));
             if (i + 1 < lignes.length && lignes[i + 1].length > 2 && lignes[i + 1].length < 75 && !/[.!?]$/.test(l)) {
-              const suiv = lignes[i + 1];
+              const suiv = normaliserCassePathologique(lignes[i + 1]);
               if (!/^\d+$/.test(suiv) && !/:\s*\d+/.test(suiv)) {
                 titre += ' — ' + (suiv === suiv.toUpperCase() ? suiv.charAt(0) + suiv.slice(1).toLowerCase() : suiv);
               }
@@ -790,10 +809,21 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // =========================================================================
-  // --- EXTRACTION GÉOMÉTRIQUE & CONTINUITÉ INTER-PAGES ---
+  // --- EXTRACTION PROPRE (ANTI-ROTATION, ANTI-LETTRES ESPACÉES & PETITES CAP) ---
   // =========================================================================
+  const TOKEN_WORD_GAP = '\uE001';
+
+  function recollerLettresEspacees(str) {
+    // Recolle les séquences de 3+ lettres isolées séparées par un espace simple (ex: C H A P I T R E -> CHAPITRE)
+    // tout en gardant les vrais espaces entre mots marqués par TOKEN_WORD_GAP
+    let t = str.replace(/(?:\b[A-Za-zÀ-ÿ]\s+){2,}[A-Za-zÀ-ÿ]\b/g, (match) => {
+      return match.replace(/\s+/g, '');
+    });
+    return t.replace(/\uE001/g, ' ');
+  }
+
   function normaliserCaracteres(str) {
-    return str
+    return recollerLettresEspacees(str)
       .replace(/\uFB00/g, 'ff').replace(/\uFB01/g, 'fi').replace(/\uFB02/g, 'fl')
       .replace(/\uFB03/g, 'ffi').replace(/\uFB04/g, 'ffl')
       .replace(/[\u00AD\u200B\uFEFF]/g, '')
@@ -802,6 +832,47 @@ document.addEventListener('DOMContentLoaded', () => {
       .replace(/\uFFFD/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
+  }
+
+  function normaliserCassePathologique(str) {
+    // Corrige les fausses petites capitales comme "dEs PRinCiPautÉs hÉRÉditAiREs"
+    return str.replace(/\b[A-Za-zÀ-ÿ]{3,}\b/g, (mot, offset) => {
+      if (/[a-zà-ÿ][A-ZÀ-Ÿ]/.test(mot) || /[A-ZÀ-Ÿ]{2,}[a-zà-ÿ]+[A-ZÀ-Ÿ]/.test(mot)) {
+        const lower = mot.toLowerCase();
+        const debutPhrase = offset === 0 || /[.!?]\s+$/.test(str.slice(Math.max(0, offset - 3), offset));
+        return debutPhrase ? (lower.charAt(0).toUpperCase() + lower.slice(1)) : lower;
+      }
+      return mot;
+    });
+  }
+
+  function romainEnArabe(rom) {
+    const map = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+    const s = rom.toUpperCase();
+    let total = 0;
+    for (let i = 0; i < s.length; i++) {
+      const v = map[s[i]] || 0;
+      const next = map[s[i + 1]] || 0;
+      total += v < next ? -v : v;
+    }
+    return total > 0 && total < 400 ? String(total) : rom;
+  }
+
+  function convertirRomainsChapitre(str) {
+    return str.replace(/\b(chapitre|chapter|partie|part|tome|livre|section|acte|sc[èe]ne)\s+([ivxlcdm]{1,7})\b/gi,
+      (_, mot, rom) => `${mot} ${romainEnArabe(rom)}`);
+  }
+
+  function estBandeauRepeteOuBruit(txt) {
+    const clean = txt.trim();
+    if (!clean) return true;
+    const nbChapitres = (clean.match(/chapitre/gi) || []).length;
+    if (nbChapitres >= 2) return true;
+    const sansEspaces = clean.replace(/\s+/g, '');
+    if (sansEspaces.length > 45 && !/[.,;!?]/.test(clean) && (sansEspaces.match(/[A-ZÀ-Ÿ]/g) || []).length / sansEspaces.length > 0.78) {
+      return true;
+    }
+    return false;
   }
 
   function getPageRaw(num) {
@@ -814,6 +885,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function extrairePageRawInternal(num) {
     const page = await pdfDoc.getPage(num);
+    const viewport = page.getViewport({ scale: 1.0 });
+    const pageW = viewport.width || 1000;
+    const pageH = viewport.height || 1400;
     const content = await page.getTextContent();
     const lignesBrutes = [];
     let cur = null;
@@ -821,24 +895,45 @@ document.addEventListener('DOMContentLoaded', () => {
     function pousserLigne() {
       if (!cur) return;
       const text = normaliserCaracteres(cur.text);
-      if (text) lignesBrutes.push({ text, y: cur.y, fontSize: cur.fontSize });
+      if (text && !estBandeauRepeteOuBruit(text)) {
+        lignesBrutes.push({ text, y: cur.y, fontSize: cur.fontSize });
+      }
       cur = null;
     }
 
     for (const item of content.items) {
       const str = item.str;
       if (!str) continue;
-      const y = item.transform[5];
-      const x = item.transform[4];
+
+      const [a, b, c, d, x, y] = item.transform;
+      // Ignorer tout texte pivoté / vertical (filigranes ou onglets de marge latérale)
+      if (Math.abs(b) > Math.max(0.15, Math.abs(a) * 0.25) || Math.abs(c) > Math.max(0.15, Math.abs(d) * 0.25)) {
+        continue;
+      }
+      // Ignorer ce qui est hors zone visible de la page
+      if (x < -12 || x > pageW + 12 || y < -12 || y > pageH + 12) {
+        continue;
+      }
+
       const w = item.width || 0;
-      const fontSize = Math.abs(item.height || item.transform[0] || item.transform[3] || 12) || 12;
+      const fontSize = Math.hypot(a, b) || Math.abs(item.height || d || 12) || 12;
       const tolY = Math.max(4, Math.min(cur ? cur.fontSize : fontSize, fontSize) * 0.48);
 
       if (cur && Math.abs(y - cur.y) > tolY) pousserLigne();
 
-      if (!cur) cur = { text: str, y, endX: x + w, fontSize };
-      else {
-        if ((x - cur.endX) > 2 && !cur.text.endsWith(' ') && !str.startsWith(' ')) cur.text += ' ';
+      if (!cur) {
+        cur = { text: str, y, endX: x + w, fontSize };
+      } else {
+        const gapX = x - cur.endX;
+        const wordGapThreshold = Math.max(3.5, fontSize * 0.36);
+        const charGapThreshold = Math.max(1.6, fontSize * 0.14);
+
+        if (!cur.text.endsWith(' ') && !str.startsWith(' ')) {
+          if (gapX > wordGapThreshold) cur.text += TOKEN_WORD_GAP;
+          else if (gapX > charGapThreshold) cur.text += ' ';
+        } else if (gapX > wordGapThreshold && cur.text.endsWith(' ')) {
+          cur.text = cur.text.slice(0, -1) + TOKEN_WORD_GAP;
+        }
         cur.text += str;
         cur.endX = Math.max(cur.endX, x + w);
         if (str.trim().length > 2) cur.fontSize = Math.max(cur.fontSize, fontSize);
@@ -849,19 +944,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const fontSizes = lignesBrutes.map(l => l.fontSize).sort((a, b) => a - b);
     const medianFontSize = fontSizes.length ? fontSizes[Math.floor(fontSizes.length / 2)] : 12;
+
+    // Filtrer les micro-lignes de pied de page/marge répétitives (< 60% de la police normale)
+    const lignesFiltreesTaille = lignesBrutes.filter(l =>
+      l.fontSize >= medianFontSize * 0.62 || l.text.length > 35
+    );
+
     const gaps = [];
-    for (let i = 1; i < lignesBrutes.length; i++) {
-      const dy = lignesBrutes[i - 1].y - lignesBrutes[i].y;
+    for (let i = 1; i < lignesFiltreesTaille.length; i++) {
+      const dy = lignesFiltreesTaille[i - 1].y - lignesFiltreesTaille[i].y;
       if (dy > 2 && dy < medianFontSize * 4) gaps.push(dy);
     }
     gaps.sort((a, b) => a - b);
     const medianGap = gaps.length ? gaps[Math.floor(gaps.length / 2)] : medianFontSize * 1.25;
 
-    return { lignes: lignesBrutes, medianFontSize, medianGap };
+    return { lignes: lignesFiltreesTaille, medianFontSize, medianGap };
   }
 
   function normaliserPourComparaisonEnTete(txt) {
-    return txt.replace(/\d+/g, '#').replace(/\s+/g, ' ').trim().toLowerCase();
+    return txt.replace(/\d+/g, '#').replace(/[^a-zà-ÿ#]/gi, '').toLowerCase();
   }
 
   function estNumeroPageIsole(txt) {
@@ -880,16 +981,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if (lignes.length > 0 && estNumeroPageIsole(lignes[0].text)) lignes.shift();
     if (lignes.length > 0 && estNumeroPageIsole(lignes[lignes.length - 1].text)) lignes.pop();
 
+    // Comparer avec num-2, num-1, num+1, num+2 pour supprimer aussi les en-têtes alternés (pair/impair)
     if (lignes.length >= 2) {
       const voisins = [];
-      if (num > 1) voisins.push(await getPageRaw(num - 1));
-      if (num < pdfDoc.numPages) voisins.push(await getPageRaw(num + 1));
-      if (num + 1 < pdfDoc.numPages) voisins.push(await getPageRaw(num + 2));
+      for (const delta of [-2, -1, 1, 2]) {
+        const target = num + delta;
+        if (target >= 1 && target <= pdfDoc.numPages) voisins.push(await getPageRaw(target));
+      }
 
       const premiere = lignes[0].text;
       if (premiere.length < 95) {
         const normPrem = normaliserPourComparaisonEnTete(premiere);
-        if (voisins.some(v => v.lignes.length > 0 && normaliserPourComparaisonEnTete(v.lignes[0].text) === normPrem)) {
+        if (normPrem.length >= 3 && voisins.some(v => v.lignes.length > 0 && normaliserPourComparaisonEnTete(v.lignes[0].text) === normPrem)) {
           lignes.shift();
         }
       }
@@ -897,7 +1000,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const derniere = lignes[lignes.length - 1].text;
         if (derniere.length < 95) {
           const normDern = normaliserPourComparaisonEnTete(derniere);
-          if (voisins.some(v => v.lignes.length > 0 && normaliserPourComparaisonEnTete(v.lignes[v.lignes.length - 1].text) === normDern)) {
+          if (normDern.length >= 3 && voisins.some(v => v.lignes.length > 0 && normaliserPourComparaisonEnTete(v.lignes[v.lignes.length - 1].text) === normDern)) {
             lignes.pop();
           }
         }
@@ -915,11 +1018,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function nettoyerTextePourAudio(texte, estTitre) {
     if (!texte) return '';
-    let t = texte;
+    let t = normaliserCassePathologique(texte);
+    t = convertirRomainsChapitre(t);
+
     t = t.replace(/^[☞•▪‣◦●]\s*/, '');
     t = t.replace(/^(\d{1,2})\.\s+/, 'Point $1 : ');
 
-    // Références bibliques : ne pas injecter de point en plein milieu d'une phrase
     t = t.replace(/(\b(?:[1-3]\s+)?[A-ZÀ-Ÿ][a-zà-ÿ]+)\s+(\d{1,3})\s*:\s*(\d{1,3})\s*[-–]\s*(\d{1,3})\s*:?/g,
       '$1 chapitre $2 versets $3 à $4');
     t = t.replace(/(\b(?:[1-3]\s+)?[A-ZÀ-Ÿ][a-zà-ÿ]+)\s+(\d{1,3})\s*:\s*(\d{1,3})\s*:?/g,
@@ -940,7 +1044,6 @@ document.addEventListener('DOMContentLoaded', () => {
       .replace(/\bMgr\.?\s+/g, 'Monseigneur ')
       .replace(/\bMFM\b/g, 'M. F. M.')
       .replace(/\.\s*\.\s*\./g, '…')
-      // Nettoyer toute ponctuation doublée pour éviter des pauses artificielles
       .replace(/,\s*,+/g, ',')
       .replace(/([.!?;:])\s*,+/g, '$1')
       .replace(/,\s*([.!?;:])/g, '$1')
@@ -998,12 +1101,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (curGroupe) groupes.push(curGroupe);
 
-    // Nettoyer d'abord
     const nettoyes = groupes
       .map(g => ({ text: nettoyerTextePourAudio(g.text, g.isHeading), isHeading: g.isHeading }))
       .filter(g => g.text.length > 0);
 
-    // Ne jamais couper une phrase en plein milieu à cause d'un espacement de ligne sur la même page
     const fusionnes = [];
     for (const g of nettoyes) {
       const last = fusionnes[fusionnes.length - 1];
@@ -1042,10 +1143,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function decouperPourVoix(phrase, rate, voiceObj) {
-    // Sur voix locale, lire toute la phrase d'un coup (jusqu'à 450 car.) pour 0 coupure aux virgules !
     const estLocale = voiceObj && voiceObj.localService === true;
     const maxLen = estLocale
-      ? 450
+      ? 280
       : Math.max(170, Math.min(245, Math.round(215 * Math.min(1.15, rate))));
 
     if (phrase.length <= maxLen) return [phrase];
@@ -1645,7 +1745,7 @@ RÈGLES STRICTES :
   }
 
   // =========================================================================
-  // --- AFFICHAGE PAGE & MOTEUR DE LECTURE ANTICIPÉ SANS COUPURE ---
+  // --- AFFICHAGE PAGE & MOTEUR DE LECTURE FIABLE MULTI-VOIX ---
   // =========================================================================
   async function preparerEtAfficherPage(num, skipDebut) {
     if (!pdfDoc) return false;
@@ -1794,12 +1894,12 @@ RÈGLES STRICTES :
 
     const rate = parseFloat(el.vitesse.value) || 1.0;
     let forcerVoixLocale = false;
-    let voiceObj = choisirVoixAdapteeReseau(false);
+    const voiceInitiale = choisirVoixAdapteeReseau(false);
+    const maxInFlight = (voiceInitiale && !voiceInitiale.localService) ? 2 : 1;
 
-    // Construire la file ordonnée des segments à lire sur la page à partir de (phraseIdx, startSegIdx)
     const fileItems = [];
     for (let p = phraseIdx; p < currentPhrases.length; p++) {
-      const segs = decouperPourVoix(currentPhrases[p], rate, voiceObj);
+      const segs = decouperPourVoix(currentPhrases[p], rate, voiceInitiale);
       const debutS = (p === phraseIdx) ? Math.min(startSegIdx, Math.max(0, segs.length - 1)) : 0;
       for (let s = debutS; s < segs.length; s++) {
         fileItems.push({ phraseIdx: p, segIdx: s, text: segs[s] });
@@ -1817,7 +1917,6 @@ RÈGLES STRICTES :
       clearTimeout(watchdogTimer);
       watchdogTimer = setTimeout(() => {
         if (mySession !== sessionId || etatLecture !== 'playing') return;
-        // Débloque proprement en relançant sur le segment bloqué (avec repli hors-ligne si besoin)
         const pCible = itemEnCours.phraseIdx;
         const sCible = itemEnCours.segIdx;
         nettoyerTimersEtSynth();
@@ -1827,32 +1926,38 @@ RÈGLES STRICTES :
           if (nextSess === sessionId && etatLecture === 'playing') {
             lireDepuis(pCible, sCible, nextSess);
           }
-        }, 70);
+        }, 80);
       }, delai);
     }
 
     function pousserEnFile() {
-      // Pré-charge au maximum 2 éléments dans speechSynthesis (en cours + suivant)
-      // pour un enchaînement instantané sans pause artificielle entre segments ou phrases
-      while (activeUtterances.length < 2 && cursor < fileItems.length) {
+      while (activeUtterances.length < maxInFlight && cursor < fileItems.length) {
         if (mySession !== sessionId || etatLecture !== 'playing') return;
 
         const item = fileItems[cursor++];
         const myToken = ++utteranceToken;
         let handled = false;
         let hasBoundary = false;
+        let startedAt = Date.now();
 
         const u = new SpeechSynthesisUtterance(item.text);
         const v = choisirVoixAdapteeReseau(forcerVoixLocale);
-        if (v) u.voice = v;
-        u.lang = v ? v.lang : 'fr-FR';
+        if (v) {
+          u.voice = v;
+          u.lang = (v.lang || 'fr-FR').replace('_', '-');
+        } else {
+          u.lang = 'fr-FR';
+        }
         u.rate = rate;
+        u.volume = 1;
+        u.pitch = 1;
 
         const dureeEstimeeMs = Math.round((item.text.length / 8.5) * (1000 / rate));
         const initialWatchdogMs = Math.max(14000, dureeEstimeeMs + 9000);
 
         u.onstart = () => {
           if (handled || myToken !== utteranceToken || mySession !== sessionId || etatLecture !== 'playing') return;
+          startedAt = Date.now();
           activePhraseIdx = item.phraseIdx;
           activeSegIdx = item.segIdx;
 
@@ -1880,7 +1985,27 @@ RÈGLES STRICTES :
 
           if (mySession !== sessionId || etatLecture !== 'playing') return;
 
-          // Si coupure réseau sur voix distante, bascule immédiate sur voix locale hors-ligne
+          const dureeReelle = Date.now() - startedAt;
+          const voixEstMuette = !enErreur && !hasBoundary && item.text.length >= 25 && dureeReelle < 110;
+
+          if (voixEstMuette && v) {
+            silentVoiceURIs.add(getVoiceId(v));
+            const remplacante = choisirVoixAdapteeReseau(false);
+            if (remplacante && getVoiceId(remplacante) !== getVoiceId(v)) {
+              el.voix.value = getVoiceId(remplacante);
+              el.statusBar.textContent = `Voix « ${v.name} » muette sur cet appareil — bascule sur « ${remplacante.name} ».`;
+              nettoyerTimersEtSynth();
+              sessionId++;
+              const nextSess = sessionId;
+              nextStepTimer = setTimeout(() => {
+                if (nextSess === sessionId && etatLecture === 'playing') {
+                  lireDepuis(item.phraseIdx, item.segIdx, nextSess);
+                }
+              }, 80);
+              return;
+            }
+          }
+
           if (enErreur && v && !v.localService && !forcerVoixLocale) {
             forcerVoixLocale = true;
             nettoyerTimersEtSynth();
@@ -1890,14 +2015,13 @@ RÈGLES STRICTES :
               if (nextSess === sessionId && etatLecture === 'playing') {
                 lireDepuis(item.phraseIdx, item.segIdx, nextSess);
               }
-            }, 60);
+            }, 80);
             return;
           }
 
           if (cursor < fileItems.length) {
             pousserEnFile();
           } else if (activeUtterances.length === 0) {
-            // Fin de la page : transition immédiate vers la page suivante
             if (resumeOn) {
               el.statusBar.textContent = 'Fin du résumé atteinte.';
               arreter();
@@ -1921,6 +2045,7 @@ RÈGLES STRICTES :
           armerWatchdog(initialWatchdogMs, item);
         }
 
+        if (synth.paused) synth.resume();
         synth.speak(u);
       }
     }
@@ -1961,7 +2086,7 @@ RÈGLES STRICTES :
           if (mySession === sessionId && etatLecture === 'playing') {
             lireDepuis(pIdx, sIdx, mySession);
           }
-        }, 70);
+        }, 80);
         return;
       }
 
@@ -2126,7 +2251,10 @@ RÈGLES STRICTES :
   };
 
   el.voix.onchange = e => {
-    localStorage.setItem('pdf_voice', e.target.value);
+    const val = e.target.value;
+    localStorage.setItem('pdf_voice_uri', val);
+    const chosen = synth.getVoices().find(v => getVoiceId(v) === val);
+    if (chosen) localStorage.setItem('pdf_voice', chosen.name);
     relancerPositionActuelleSiEnCours(true);
   };
   el.vitesse.oninput = e => {
@@ -2286,6 +2414,5 @@ RÈGLES STRICTES :
     el.statusBar.textContent = 'VoxPDF installé sur ton appareil.';
   });
 
-  // Restaurer automatiquement le dernier livre mémorisé
   restaurerLivreSauvegarde();
 });
