@@ -728,3 +728,8 @@ details.advanced-ia summary {
     padding: 20px 24px;
   }
 }
+.btn-install {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(56, 189, 248, 0.22));
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #a7f3d0;
+}
