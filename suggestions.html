@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#060913">
+  <title>Suggérer une correction — VoxPDF Studio</title>
+  <style>
+    :root {
+      --bg: #060913;
+      --card: rgba(17, 24, 39, 0.92);
+      --border: rgba(148, 163, 184, 0.18);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #2563eb;
+      --ok: #10b981;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      padding: 18px 14px 36px;
+      background:
+        radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.14), transparent 40%),
+        linear-gradient(180deg, #060913 0%, #0b1120 100%);
+      color: var(--text);
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+    }
+    .wrap { max-width: 600px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.45);
+    }
+    .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 19px; color: var(--accent); }
+    .sub { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+    .back {
+      text-decoration: none;
+      color: var(--text);
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    form { display: flex; flex-direction: column; gap: 13px; }
+    label { display: block; font-size: 12.5px; font-weight: 600; color: #cbd5e1; margin-bottom: 5px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #060913;
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    textarea { min-height: 120px; resize: vertical; line-height: 1.5; }
+    .row2 { display: grid; grid-template-columns: 1.4fr 0.8fr; gap: 10px; }
+    @media (max-width: 520px) { .row2 { grid-template-columns: 1fr; } }
+    button {
+      border: none;
+      border-radius: 12px;
+      padding: 13px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+      background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35);
+    }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .msg {
+      display: none;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      line-height: 1.45;
+    }
+    .msg.ok { display: block; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.45); color: #a7f3d0; }
+    .msg.err { display: block; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45); color: #fecaca; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card top">
+      <div>
+        <h1>💬 Suggérer une correction</h1>
+        <p class="sub">Signale un passage mal lu, une coupure ou une amélioration.</p>
+      </div>
+      <a class="back" href="index.html">⬅ Retour au lecteur</a>
+    </div>
+
+    <div class="card">
+      <form id="formCorrection">
+        <div>
+          <label for="auteur">Ton prénom ou pseudo (optionnel)</label>
+          <input type="text" id="auteur" placeholder="Ex : Marc">
+        </div>
+
+        <div class="row2">
+          <div>
+            <label for="livre">Livre concerné</label>
+            <input type="text" id="livre" placeholder="Nom du livre PDF">
+          </div>
+          <div>
+            <label for="page">Page / endroit</label>
+            <input type="text" id="page" placeholder="Ex : p.42">
+          </div>
+        </div>
+
+        <div>
+          <label for="type">Type de suggestion</label>
+          <select id="type">
+            <option value="Prononciation / lecture bizarre">Prononciation / lecture bizarre</option>
+            <option value="Texte coupé ou manquant">Texte coupé ou manquant</option>
+            <option value="Problème de résumé">Problème dans le résumé</option>
+            <option value="Bug sur téléphone / PC">Bug sur téléphone / PC</option>
+            <option value="Idée d'amélioration">Idée d'amélioration</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="message">Ta correction ou suggestion *</label>
+          <textarea id="message" required placeholder="Décris ici ce qu'il faut corriger ou améliorer..."></textarea>
+        </div>
+
+        <button type="submit" id="btnEnvoyer">📩 Envoyer la suggestion</button>
+        <div id="feedbackMsg" class="msg"></div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // Colle ici l'URL de ton Google Apps Script pour centraliser les messages de tous tes amis :
+    const FEEDBACK_API_URL = '';
+
+    // Pré-remplissage automatique depuis le lecteur
+    const params = new URLSearchParams(location.search);
+    if (params.get('book')) document.getElementById('livre').value = params.get('book');
+    if (params.get('page')) document.getElementById('page').value = params.get('page');
+
+    document.getElementById('formCorrection').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btnEnvoyer');
+      const box = document.getElementById('feedbackMsg');
+      box.className = 'msg';
+      box.textContent = '';
+
+      const payload = {
+        action: 'create',
+        id: 'cor_' + Date.now(),
+        date: new Date().toISOString(),
+        auteur: document.getElementById('auteur').value.trim() || 'Anonyme',
+        livre: document.getElementById('livre').value.trim() || '-',
+        page: document.getElementById('page').value.trim() || '-',
+        type: document.getElementById('type').value,
+        message: document.getElementById('message').value.trim(),
+        statut: 'nouveau'
+      };
+
+      if (!payload.message) return;
+
+      btn.disabled = true;
+      btn.textContent = '⏳ Envoi en cours...';
+
+      try {
+        if (FEEDBACK_API_URL) {
+          const resp = await fetch(FEEDBACK_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || data.ok === false) throw new Error(data.error || 'Erreur serveur');
+        } else {
+          // Sauvegarde locale de secours si l'URL partagée n'est pas encore configurée
+          const liste = JSON.parse(localStorage.getItem('voxpdf_corrections') || '[]');
+          liste.unshift(payload);
+          localStorage.setItem('voxpdf_corrections', JSON.stringify(liste));
+        }
+
+        box.className = 'msg ok';
+        box.textContent = '✅ Merci ! Ta suggestion a bien été enregistrée.';
+        document.getElementById('message').value = '';
+      } catch (err) {
+        box.className = 'msg err';
+        box.textContent = '⚠️ Impossible d’envoyer pour le moment (' + err.message + '). Réessaie plus tard.';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '📩 Envoyer la suggestion';
+      }
+    });
+  </script>
+</body>
+</html>
