@@ -2057,6 +2057,51 @@ RÈGLES STRICTES :
     else if (e.code === 'ArrowRight') { e.preventDefault(); phraseRelative(1); }
     else if (e.code === 'ArrowLeft') { e.preventDefault(); phraseRelative(-1); }
   });
+  // --- INSTALLATION PWA (ANDROID / PC / IPHONE) ---
+  let deferredInstallPrompt = null;
+  const btnInstallApp = document.getElementById('btnInstallApp');
+  const btnInstallDrawer = document.getElementById('btnInstallDrawer');
+  const panelInstall = document.getElementById('panelInstall');
+  const iosInstallHint = document.getElementById('iosInstallHint');
+
+  const estDejaInstalle =
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true;
+
+  if (!estDejaInstalle && /iphone|ipad|ipod/i.test(navigator.userAgent)) {
+    if (panelInstall) panelInstall.style.display = 'flex';
+    if (iosInstallHint) iosInstallHint.style.display = 'block';
+  }
+
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (btnInstallApp) btnInstallApp.style.display = 'inline-flex';
+    if (panelInstall) panelInstall.style.display = 'flex';
+    if (btnInstallDrawer) btnInstallDrawer.style.display = 'inline-flex';
+  });
+
+  async function lancerInstallationPWA() {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    if (choice && choice.outcome === 'accepted') {
+      deferredInstallPrompt = null;
+      if (btnInstallApp) btnInstallApp.style.display = 'none';
+      if (btnInstallDrawer) btnInstallDrawer.style.display = 'none';
+      if (panelInstall) panelInstall.style.display = 'none';
+    }
+  }
+
+  if (btnInstallApp) btnInstallApp.onclick = lancerInstallationPWA;
+  if (btnInstallDrawer) btnInstallDrawer.onclick = lancerInstallationPWA;
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    if (btnInstallApp) btnInstallApp.style.display = 'none';
+    if (panelInstall) panelInstall.style.display = 'none';
+    el.statusBar.textContent = '✅ VoxPDF installé sur ton appareil !';
+  });
 
   // Restaurer automatiquement le dernier livre au démarrage
   restaurerLivreSauvegarde();
