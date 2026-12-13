@@ -51,6 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let loadSessionId = 0;
   let summaryGenId = 0;
   let etatLecture = 'stopped';
+  let parametreModifieEnPause = false;
   let currentUtterance = null;
   let currentPhrases = [];
   let activePhraseIdx = 0;
@@ -434,7 +435,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // =========================================================================
-  // --- VOIX (AVEC REPLI AUTOMATIQUE HORS-LIGNE) & VITESSE ---
+  // --- VOIX (CHANGEMENT EN DIRECT + REPLI HORS-LIGNE) & VITESSE ---
   // =========================================================================
   function scoreVoix(v) {
     const name = v.name.toLowerCase();
@@ -486,8 +487,13 @@ document.addEventListener('DOMContentLoaded', () => {
     return selected;
   }
 
-  function relancerPositionActuelleSiEnCours() {
+  function relancerPositionActuelleSiEnCours(immediat = false) {
+    if (etatLecture === 'paused') {
+      parametreModifieEnPause = true;
+      return;
+    }
     if (etatLecture !== 'playing') return;
+
     clearTimeout(settingRestartTimer);
     settingRestartTimer = setTimeout(() => {
       if (etatLecture !== 'playing') return;
@@ -495,8 +501,14 @@ document.addEventListener('DOMContentLoaded', () => {
       const sIdx = activeSegIdx;
       nettoyerTimersEtSynth();
       sessionId++;
-      lireDepuis(pIdx, sIdx, sessionId);
-    }, 180);
+      const mySession = sessionId;
+      // 70ms pour laisser speechSynthesis annuler proprement l'ancienne voix avant la nouvelle
+      nextStepTimer = setTimeout(() => {
+        if (mySession === sessionId && etatLecture === 'playing') {
+          lireDepuis(pIdx, sIdx, mySession);
+        }
+      }, 70);
+    }, immediat ? 10 : 180);
   }
 
   function majPresetsVitesse(val) {
@@ -513,7 +525,7 @@ document.addEventListener('DOMContentLoaded', () => {
     el.vitesse.value = val;
     majPresetsVitesse(val);
     localStorage.setItem('pdf_rate', val);
-    relancerPositionActuelleSiEnCours();
+    relancerPositionActuelleSiEnCours(false);
   }
 
   // =========================================================================
@@ -1485,6 +1497,7 @@ RÈGLES STRICTES :
           nettoyerTimersEtSynth();
           sessionId++;
           etatLecture = 'playing';
+          parametreModifieEnPause = false;
           majBoutonsEtat();
           activerMaintien();
           lireDepuis(idx, 0, sessionId);
@@ -1536,6 +1549,7 @@ RÈGLES STRICTES :
     if (autoPlay) {
       sessionId++;
       etatLecture = 'playing';
+      parametreModifieEnPause = false;
       majBoutonsEtat();
       activerMaintien();
       lireDepuis(0, 0, sessionId);
@@ -1556,6 +1570,7 @@ RÈGLES STRICTES :
       if (autoPlay) {
         sessionId++;
         etatLecture = 'playing';
+        parametreModifieEnPause = false;
         majBoutonsEtat();
         activerMaintien();
         lireDepuis(0, 0, sessionId);
@@ -1578,6 +1593,7 @@ RÈGLES STRICTES :
     if (autoPlay) {
       sessionId++;
       etatLecture = 'playing';
+      parametreModifieEnPause = false;
       majBoutonsEtat();
       activerMaintien();
       lirePage(currentPage, false, sessionId);
@@ -1630,6 +1646,7 @@ RÈGLES STRICTES :
           nettoyerTimersEtSynth();
           sessionId++;
           etatLecture = 'playing';
+          parametreModifieEnPause = false;
           majBoutonsEtat();
           activerMaintien();
           lireDepuis(idx, 0, sessionId);
@@ -1711,6 +1728,7 @@ RÈGLES STRICTES :
     nettoyerTimersEtSynth();
     sessionId++;
     etatLecture = 'playing';
+    parametreModifieEnPause = false;
     majBoutonsEtat();
     activerMaintien();
 
@@ -1821,7 +1839,7 @@ RÈGLES STRICTES :
       };
 
       u.onboundary = () => {
-        if (handled || myToken !== utteranceToken || etatLecture !== 'playing') return;
+        if (handled || myToken !== utteranceToken || mySession !== sessionId || etatLecture !== 'playing') return;
         hasBoundary = true;
         armerWatchdog(9000);
       };
@@ -1841,6 +1859,7 @@ RÈGLES STRICTES :
 
     if (etatLecture === 'playing') {
       etatLecture = 'paused';
+      parametreModifieEnPause = false;
       clearTimeout(watchdogTimer);
       clearTimeout(nextStepTimer);
       clearTimeout(resumeCheckTimer);
@@ -1855,6 +1874,22 @@ RÈGLES STRICTES :
       etatLecture = 'playing';
       majBoutonsEtat();
       activerMaintien();
+
+      if (parametreModifieEnPause) {
+        parametreModifieEnPause = false;
+        const pIdx = activePhraseIdx;
+        const sIdx = activeSegIdx;
+        nettoyerTimersEtSynth();
+        sessionId++;
+        const mySession = sessionId;
+        nextStepTimer = setTimeout(() => {
+          if (mySession === sessionId && etatLecture === 'playing') {
+            lireDepuis(pIdx, sIdx, mySession);
+          }
+        }, 70);
+        return;
+      }
+
       synth.resume();
 
       el.statusBar.textContent = resumeOn
@@ -1878,6 +1913,7 @@ RÈGLES STRICTES :
   function arreter() {
     sessionId++;
     etatLecture = 'stopped';
+    parametreModifieEnPause = false;
     clearTimeout(settingRestartTimer);
     nettoyerTimersEtSynth();
     desactiverMaintien();
@@ -1897,6 +1933,7 @@ RÈGLES STRICTES :
         nettoyerTimersEtSynth();
         sessionId++;
         etatLecture = 'playing';
+        parametreModifieEnPause = false;
         majBoutonsEtat();
         activerMaintien();
         lireDepuis(clamped, 0, sessionId);
@@ -1914,6 +1951,7 @@ RÈGLES STRICTES :
       nettoyerTimersEtSynth();
       sessionId++;
       etatLecture = 'playing';
+      parametreModifieEnPause = false;
       majBoutonsEtat();
       activerMaintien();
       lireDepuis(cible, 0, sessionId);
@@ -1946,6 +1984,7 @@ RÈGLES STRICTES :
     if (etaitEnLecture) {
       sessionId++;
       etatLecture = 'playing';
+      parametreModifieEnPause = false;
       majBoutonsEtat();
       activerMaintien();
       lirePage(currentPage, false, sessionId);
@@ -2013,12 +2052,12 @@ RÈGLES STRICTES :
 
   el.voix.onchange = e => {
     localStorage.setItem('pdf_voice', e.target.value);
-    relancerPositionActuelleSiEnCours();
+    relancerPositionActuelleSiEnCours(true);
   };
   el.vitesse.oninput = e => {
     majPresetsVitesse(e.target.value);
     localStorage.setItem('pdf_rate', e.target.value);
-    relancerPositionActuelleSiEnCours();
+    relancerPositionActuelleSiEnCours(false);
   };
   document.querySelectorAll('.preset-btn').forEach(btn => {
     btn.onclick = () => setVitesse(parseFloat(btn.dataset.rate));
