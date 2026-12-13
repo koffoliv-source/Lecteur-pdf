@@ -895,3 +895,18 @@ details.advanced-ia summary {
   color: #ffffff;
   background: rgba(148, 163, 184, 0.15);
 }
+.logo-badge,
+.install-toast-icon {
+  overflow: hidden;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.logo-badge img,
+.install-toast-icon img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
