@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#060913">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -15,7 +15,6 @@
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -110,14 +109,14 @@
               <i data-lucide="copy"></i>
               <span>Copier</span>
             </button>
-            <button class="btn-tiny" id="btnFontMinus" type="button">A-</button>
-            <button class="btn-tiny" id="btnFontPlus" type="button">A+</button>
+            <button class="btn-tiny" id="btnFontMinus" type="button" aria-label="Réduire la taille du texte">A-</button>
+            <button class="btn-tiny" id="btnFontPlus" type="button" aria-label="Agrandir la taille du texte">A+</button>
           </div>
         </div>
 
         <div id="dropZoneWrap">
           <div class="dropzone" id="dropZone">
-            <input type="file" id="pdfInput" accept="application/pdf">
+            <input type="file" id="pdfInput" accept="application/pdf" aria-label="Choisir un fichier PDF">
             <div class="dz-icon">
               <i data-lucide="file-up"></i>
             </div>
@@ -144,14 +143,14 @@
             <i data-lucide="sparkles"></i>
             <span id="btnQuickResumeText">Résumé</span>
           </button>
-          <button class="dock-btn" id="btnPrevPhrase" type="button" title="Phrase précédente">
+          <button class="dock-btn" id="btnPrevPhrase" type="button" title="Phrase précédente" aria-label="Phrase précédente">
             <i data-lucide="skip-back"></i>
           </button>
           <button class="dock-btn dock-play" id="btnPlayPause" type="button">
             <i data-lucide="play" id="iconPlayPause"></i>
             <span id="btnPlayPauseText">Écouter</span>
           </button>
-          <button class="dock-btn" id="btnNextPhrase" type="button" title="Phrase suivante">
+          <button class="dock-btn" id="btnNextPhrase" type="button" title="Phrase suivante" aria-label="Phrase suivante">
             <i data-lucide="skip-forward"></i>
           </button>
           <button class="dock-btn dock-pill" id="btnQuickChapter" type="button" title="Changer de chapitre">
@@ -160,7 +159,7 @@
           </button>
           <button class="dock-btn dock-pill" id="btnQuickSleep" type="button" title="Mode sommeil (1h / 2h / 3h)">
             <i data-lucide="moon"></i>
-            <span id="btnQuickSleepText"></span>
+            <span id="btnQuickSleepText">Sommeil</span>
           </button>
         </div>
       </footer>
@@ -188,7 +187,7 @@
             <i data-lucide="folder-open"></i>
             <span>Changer de PDF</span>
           </button>
-          <button class="btn-icon" id="btnStop" type="button" title="Arrêter complètement">
+          <button class="btn-icon" id="btnStop" type="button" title="Arrêter complètement" aria-label="Arrêter complètement">
             <i data-lucide="square"></i>
           </button>
         </div>
@@ -206,7 +205,7 @@
             <i data-lucide="chevron-left"></i>
             <span>Préc.</span>
           </button>
-          <input type="number" id="pageNum" value="1" min="1" style="width:72px; text-align:center;">
+          <input type="number" id="pageNum" value="1" min="1" aria-label="Numéro de page" style="width:72px; text-align:center;">
           <span style="font-size:12.5px; color:var(--text-muted);">/ <span id="totalPages">0</span></span>
           <button class="btn-icon" id="btnNextPage" type="button" style="flex:1; justify-content:center;">
             <span>Suiv.</span>
@@ -214,7 +213,7 @@
           </button>
         </div>
         <button class="btn-icon" id="btnGoPage" type="button" style="width:100%; justify-content:center;">Aller à cette page</button>
-        <select id="listeChapitres">
+        <select id="listeChapitres" aria-label="Liste des chapitres">
           <option value="">Chapitres : charge un PDF...</option>
         </select>
       </div>
@@ -222,13 +221,13 @@
       <div class="panel">
         <span class="panel-title">Voix &amp; Vitesse</span>
         <div class="row-flex">
-          <select id="voix" style="flex:1;"></select>
-          <button class="btn-icon" id="btnTestVoice" type="button" title="Tester cette voix">
+          <select id="voix" aria-label="Choix de la voix" style="flex:1;"></select>
+          <button class="btn-icon" id="btnTestVoice" type="button" title="Tester cette voix" aria-label="Tester cette voix">
             <i data-lucide="volume-2"></i>
           </button>
         </div>
         <div class="row-flex">
-          <input type="range" id="vitesse" min="0.7" max="1.5" step="0.05" value="1.0">
+          <input type="range" id="vitesse" min="0.7" max="1.5" step="0.05" value="1.0" aria-label="Vitesse de lecture">
           <span class="speed-pill"><span id="vVal">1.0</span>x</span>
         </div>
         <div class="presets" id="speedPresets">
@@ -241,7 +240,7 @@
 
       <div class="panel">
         <span class="panel-title">Mode Sommeil (Arrêt auto)</span>
-        <select id="sleepSelect">
+        <select id="sleepSelect" aria-label="Minuteur sommeil">
           <option value="0">Désactivé (lecture continue)</option>
           <option value="60">Arrêter après 1 heure</option>
           <option value="120">Arrêter après 2 heures</option>
@@ -281,13 +280,13 @@
             <span style="font-size:11.5px; line-height:1.4;">
               Sans clé, le lecteur génère déjà un résumé automatique. Tu peux aussi connecter ta propre clé Gemini/Groq.
             </span>
-            <select id="aiProvider">
+            <select id="aiProvider" aria-label="Fournisseur IA">
               <option value="gemini">Google Gemini</option>
               <option value="groq">Groq (Llama 3.3)</option>
               <option value="openai">OpenAI (GPT-4o-mini)</option>
             </select>
-            <input type="password" id="aiKey" placeholder="Clé API optionnelle...">
-            <select id="aiLength">
+            <input type="password" id="aiKey" placeholder="Clé API optionnelle..." aria-label="Clé API optionnelle">
+            <select id="aiLength" aria-label="Longueur du résumé">
               <option value="court">Résumé court (~2-3 min)</option>
               <option value="standard" selected>Résumé standard (~5 min)</option>
               <option value="detaille">Résumé complet (~8-10 min)</option>
