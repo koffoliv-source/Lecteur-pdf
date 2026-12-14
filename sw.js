@@ -1,4 +1,4 @@
-const CACHE = 'voxpdf-v3';
+const CACHE = 'voxpdf-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -7,14 +7,18 @@ const ASSETS = [
   './suggestions.html',
   './manifest.json',
   './icon.svg',
-  'https://unpkg.com/lucide@latest/dist/umd/lucide.min.js',
+  './icon-192.png',
+  './icon-512.png',
+  'https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
 ];
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      .then(cache => Promise.allSettled(ASSETS.map(url => cache.add(url))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -40,22 +44,24 @@ self.addEventListener('fetch', event => {
     return;
   }
 
+  // Fichiers du site : réseau d'abord (mises à jour automatiques), repli sur le cache hors-ligne
+  if (url.startsWith(self.location.origin)) {
+    event.respondWith(
+      fetch(event.request)
+        .then(res => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then(cache => cache.put(event.request, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(event.request, { ignoreSearch: true }))
+    );
+    return;
+  }
+
+  // Librairies externes (PDF.js, Lucide) : cache d'abord, sinon réseau
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then(cached => cached || fetch(event.request))
   );
 });
-const CACHE = 'voxpdf-v4';
-const ASSETS = [
-  './',
-  './index.html',
-  './style.css',
-  './app.js',
-  './suggestions.html',
-  './manifest.json',
-  './icon.svg',
-  './icon-192.png',
-  './icon-512.png',
-  'https://unpkg.com/lucide@latest/dist/umd/lucide.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
-];
