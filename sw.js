@@ -1,4 +1,4 @@
-const CACHE = 'voxpdf-v6';
+const CACHE = 'voxpdf-v7';
 const ASSETS = [
   './',
   './index.html',
