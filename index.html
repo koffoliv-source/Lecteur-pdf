@@ -42,6 +42,29 @@
     </button>
   </div>
 
+  <!-- SÉLECTEUR RAPIDE DE CHAPITRE -->
+  <div class="chapter-popover-backdrop" id="chapterBackdrop"></div>
+  <div class="chapter-popover" id="chapterPopover" role="dialog" aria-label="Changer de chapitre">
+    <div class="chapter-popover-head">
+      <div class="chapter-popover-nav">
+        <button class="btn-tiny" id="btnPrevChapterQuick" type="button">
+          <i data-lucide="chevron-left"></i>
+          <span>Chap. préc.</span>
+        </button>
+        <button class="btn-tiny" id="btnNextChapterQuick" type="button">
+          <span>Chap. suiv.</span>
+          <i data-lucide="chevron-right"></i>
+        </button>
+      </div>
+      <button class="install-toast-close" id="btnCloseChapterPopover" type="button" aria-label="Fermer">
+        <i data-lucide="x"></i>
+      </button>
+    </div>
+    <div class="chapter-popover-list" id="chapterQuickList">
+      <div class="chapter-empty">Charge un PDF pour voir les chapitres.</div>
+    </div>
+  </div>
+
   <div class="shell">
     <!-- COLONNE PRINCIPALE (LECTURE + CONTRÔLES AU POUCE) -->
     <main class="main-col">
@@ -131,8 +154,9 @@
           <button class="dock-btn" id="btnNextPhrase" type="button" title="Phrase suivante">
             <i data-lucide="skip-forward"></i>
           </button>
-          <button class="dock-btn" id="btnStop" type="button" title="Arrêter">
-            <i data-lucide="square"></i>
+          <button class="dock-btn dock-pill" id="btnQuickChapter" type="button" title="Changer de chapitre">
+            <i data-lucide="list"></i>
+            <span>Chap.</span>
           </button>
           <button class="dock-btn dock-pill" id="btnQuickSleep" type="button" title="Mode sommeil (1h / 2h / 3h)">
             <i data-lucide="moon"></i>
@@ -159,25 +183,19 @@
 
       <div class="panel">
         <span class="panel-title">Livre mémorisé</span>
-        <button class="btn-icon" id="btnChangePdf" type="button" style="width:100%; justify-content:center;">
-          <i data-lucide="folder-open"></i>
-          <span>Changer de PDF</span>
-        </button>
+        <div class="row-flex">
+          <button class="btn-icon" id="btnChangePdf" type="button" style="flex:1; justify-content:center;">
+            <i data-lucide="folder-open"></i>
+            <span>Changer de PDF</span>
+          </button>
+          <button class="btn-icon" id="btnStop" type="button" title="Arrêter complètement">
+            <i data-lucide="square"></i>
+          </button>
+        </div>
         <div class="status-badges">
           <span class="mini-badge" id="badgeWake">Écran éveillé</span>
           <span class="mini-badge" id="badgeBg">Arrière-plan</span>
           <span class="mini-badge" id="badgeNet">En ligne</span>
-        </div>
-      </div>
-
-      <div class="panel" id="panelInstall" style="display:none;">
-        <span class="panel-title">Application</span>
-        <button class="btn-icon btn-install" id="btnInstallDrawer" type="button" style="width:100%; justify-content:center; display:none;">
-          <i data-lucide="download"></i>
-          <span>Installer l'application</span>
-        </button>
-        <div id="iosInstallHint" style="display:none; font-size:12px; color:#cbd5e1; line-height:1.45;">
-          Sur <strong>iPhone / iPad</strong> : appuie sur <strong>Partager</strong> dans Safari puis sur <strong>« Sur l'écran d'accueil »</strong>.
         </div>
       </div>
 
@@ -288,6 +306,18 @@
           <i data-lucide="message-square"></i>
           <span>Suggérer une correction</span>
         </a>
+      </div>
+
+      <!-- BOUTON TÉLÉCHARGER / INSTALLER PLACÉ TOUT EN BAS APRÈS SUGGESTION -->
+      <div class="panel" id="panelInstall" style="display:none;">
+        <span class="panel-title">Application</span>
+        <button class="btn-icon btn-install" id="btnInstallDrawer" type="button" style="width:100%; justify-content:center; display:none;">
+          <i data-lucide="download"></i>
+          <span>Télécharger / Installer l'application</span>
+        </button>
+        <div id="iosInstallHint" style="display:none; font-size:12px; color:#cbd5e1; line-height:1.45;">
+          Sur <strong>iPhone / iPad</strong> : appuie sur <strong>Partager</strong> dans Safari puis sur <strong>« Sur l'écran d'accueil »</strong>.
+        </div>
       </div>
     </aside>
   </div>
