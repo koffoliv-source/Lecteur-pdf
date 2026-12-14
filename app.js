@@ -1,3 +1,4 @@
+
 // =========================================================================
 // OPTION POUR PARTAGER L'IA GRATUITEMENT AVEC TES AMIS SANS QU'ILS METTENT DE CLÉ :
 // Si tu déploies un Worker Cloudflare / Vercel, colle son URL ci-dessous :
@@ -36,6 +37,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const synth = window.speechSynthesis;
+  const estMobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+
   let pdfDoc = null;
   let pdfNom = 'Livre Audio PDF';
   let pdfStorageKey = '';
@@ -44,6 +47,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let bookFirstRealPage = 1;
   let bookSavedPage = 1;
   let voices = [];
+  let detectedChapters = [];
   const silentVoiceURIs = new Set();
 
   let sessionId = 0;
@@ -95,9 +99,16 @@ document.addEventListener('DOMContentLoaded', () => {
     btnPlayPause: document.getElementById('btnPlayPause'),
     btnPlayPauseText: document.getElementById('btnPlayPauseText'),
     btnNextPhrase: document.getElementById('btnNextPhrase'),
+    btnQuickChapter: document.getElementById('btnQuickChapter'),
     btnStop: document.getElementById('btnStop'),
     btnQuickSleep: document.getElementById('btnQuickSleep'),
     btnQuickSleepText: document.getElementById('btnQuickSleepText'),
+    chapterBackdrop: document.getElementById('chapterBackdrop'),
+    chapterPopover: document.getElementById('chapterPopover'),
+    chapterQuickList: document.getElementById('chapterQuickList'),
+    btnPrevChapterQuick: document.getElementById('btnPrevChapterQuick'),
+    btnNextChapterQuick: document.getElementById('btnNextChapterQuick'),
+    btnCloseChapterPopover: document.getElementById('btnCloseChapterPopover'),
     drawerBackdrop: document.getElementById('drawerBackdrop'),
     sideDrawer: document.getElementById('sideDrawer'),
     btnOpenDrawer: document.getElementById('btnOpenDrawer'),
@@ -136,7 +147,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // =========================================================================
-  // --- INDEXEDDB : MÉMORISER LE LIVRE ET LE RÉSUMÉ HORS LIGNE ---
+  // --- INDEXEDDB ---
   // =========================================================================
   const DB_NAME = 'VoxPDF_Studio_DB';
   const STORE_NAME = 'library';
@@ -210,11 +221,58 @@ document.addEventListener('DOMContentLoaded', () => {
   majBadgeReseau();
 
   // =========================================================================
-  // --- TIROIR LATÉRAL ---
+  // --- TIROIR LATÉRAL & SÉLECTEUR RAPIDE DE CHAPITRE ---
   // =========================================================================
   function ouvrirDrawer(ouvrir) {
     el.sideDrawer.classList.toggle('open', ouvrir);
     el.drawerBackdrop.classList.toggle('open', ouvrir);
+  }
+
+  function ouvrirChapterPopover(ouvrir) {
+    if (ouvrir) remplirListeChapitresRapide();
+    el.chapterPopover.classList.toggle('open', ouvrir);
+    el.chapterBackdrop.classList.toggle('open', ouvrir);
+  }
+
+  function remplirListeChapitresRapide() {
+    if (!el.chapterQuickList) return;
+    el.chapterQuickList.innerHTML = '';
+
+    if (!pdfDoc || detectedChapters.length === 0) {
+      el.chapterQuickList.innerHTML = '<div class="chapter-empty">Aucun chapitre détecté dans ce document.</div>';
+      return;
+    }
+
+    let currentChapIdx = -1;
+    detectedChapters.forEach((c, i) => {
+      if (c.page <= currentPage) currentChapIdx = i;
+    });
+
+    detectedChapters.forEach((c, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chapter-quick-item' + (i === currentChapIdx ? ' current' : '');
+      btn.textContent = `p.${c.page} — ${c.titre}`;
+      btn.onclick = () => {
+        ouvrirChapterPopover(false);
+        allerA(c.page);
+      };
+      el.chapterQuickList.appendChild(btn);
+    });
+  }
+
+  function chapitreRelatif(delta) {
+    if (!pdfDoc || detectedChapters.length === 0) {
+      changerPage(delta);
+      return;
+    }
+    let idx = 0;
+    detectedChapters.forEach((c, i) => {
+      if (c.page <= currentPage) idx = i;
+    });
+    const cible = Math.max(0, Math.min(detectedChapters.length - 1, idx + delta));
+    ouvrirChapterPopover(false);
+    allerA(detectedChapters[cible].page);
   }
 
   // =========================================================================
@@ -287,7 +345,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // =========================================================================
-  // --- CONFIGURATION IA AVANCÉE ---
+  // --- CONFIGURATION IA ---
   // =========================================================================
   if (localStorage.getItem('voxpdf_ai_provider')) el.aiProvider.value = localStorage.getItem('voxpdf_ai_provider');
   if (localStorage.getItem('voxpdf_ai_length')) el.aiLength.value = localStorage.getItem('voxpdf_ai_length');
@@ -318,7 +376,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // =========================================================================
-  // --- AUDIO SILENCIEUX + MEDIASESSION + WAKE LOCK ---
+  // --- AUDIO SILENCIEUX (MOBILE UNIQUEMENT) + MEDIASESSION + WAKE LOCK ---
   // =========================================================================
   function creerAudioSilencieux() {
     const sampleRate = 8000;
@@ -410,15 +468,20 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function activerMaintien() {
-    try {
-      await keepAliveAudio.play();
-      majMediaSession();
-      el.badgeBg.textContent = 'Arrière-plan actif';
+    if (estMobile) {
+      try {
+        await keepAliveAudio.play();
+        el.badgeBg.textContent = 'Arrière-plan actif';
+        el.badgeBg.classList.add('ok');
+      } catch {
+        el.badgeBg.textContent = 'Arrière-plan limité';
+        el.badgeBg.classList.remove('ok');
+      }
+    } else {
+      el.badgeBg.textContent = 'Arrière-plan OK';
       el.badgeBg.classList.add('ok');
-    } catch {
-      el.badgeBg.textContent = 'Arrière-plan limité';
-      el.badgeBg.classList.remove('ok');
     }
+    majMediaSession();
     await demanderWakeLock();
   }
 
@@ -434,7 +497,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // =========================================================================
-  // --- VOIX (SANS SYNTH.PAUSE + TEST DIRECT + REPLI VOIX AUDIBLE) ---
+  // --- VOIX ---
   // =========================================================================
   function getVoiceId(v) {
     return v ? (v.voiceURI || `${v.name}__${v.lang}`) : '';
@@ -506,8 +569,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function testerVoixSelectionnee() {
-    const enLecture = (etatLecture === 'playing');
-    if (enLecture) {
+    if (etatLecture === 'playing') {
       relancerPositionActuelleSiEnCours(true);
       return;
     }
@@ -521,6 +583,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const u = new SpeechSynthesisUtterance('Bonjour, ceci est un test de lecture.');
     u.voice = v;
+    u.lang = (v.lang || 'fr-FR').replace('_', '-');
     u.rate = parseFloat(el.vitesse.value) || 1.0;
     u.volume = 1;
 
@@ -530,20 +593,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     u.onboundary = () => { hasBoundary = true; };
     u.onerror = (ev) => {
-      el.statusBar.textContent = `Voix « ${v.name} » bloquée par le système (${ev.error || 'erreur'}). Essaie une autre voix.`;
+      el.statusBar.textContent = `Voix « ${v.name} » bloquée (${ev.error || 'erreur'}). Essaie Google français ou Safari.`;
     };
     u.onend = () => {
       const ms = Date.now() - debut;
-      if (!hasBoundary && ms < 130) {
+      if (!hasBoundary && ms < 140) {
         silentVoiceURIs.add(getVoiceId(v));
-        el.statusBar.textContent = `La voix « ${v.name} » n'est pas installée/audible sur cet appareil.`;
+        el.statusBar.textContent = `Voix « ${v.name} » muette dans Chrome (non téléchargée sur cet appareil).`;
       } else {
-        el.statusBar.textContent = `Voix « ${v.name} » prête.`;
+        el.statusBar.textContent = `Voix « ${v.name} » prête et audible.`;
       }
     };
 
     if (synth.paused) synth.resume();
-    setTimeout(() => synth.speak(u), 80);
+    setTimeout(() => synth.speak(u), 90);
   }
 
   function relancerPositionActuelleSiEnCours(immediat = false) {
@@ -681,6 +744,7 @@ document.addEventListener('DOMContentLoaded', () => {
     arreter();
     rawPageCache.clear();
     cachedSummary = null;
+    detectedChapters = [];
     summaryGenId++;
     loadSessionId++;
     const myLoad = loadSessionId;
@@ -812,6 +876,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (myLoad !== loadSessionId) return;
+    detectedChapters = chapitres;
     el.listeChapitres.innerHTML = '';
 
     if (chapitres.length === 0) {
@@ -844,7 +909,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // =========================================================================
-  // --- EXTRACTION & SUPPRESSION INTELLIGENTE EN-TÊTES / PIEDS DE PAGE ---
+  // --- EXTRACTION & PROSODIE D'UN NARRATEUR HUMAIN ---
   // =========================================================================
   const TOKEN_WORD_GAP = '\uE001';
 
@@ -935,12 +1000,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!str) continue;
 
       const [a, b, c, d, x, y] = item.transform;
-      if (Math.abs(b) > Math.max(0.15, Math.abs(a) * 0.25) || Math.abs(c) > Math.max(0.15, Math.abs(d) * 0.25)) {
-        continue;
-      }
-      if (x < -12 || x > pageW + 12 || y < -12 || y > pageH + 12) {
-        continue;
-      }
+      if (Math.abs(b) > Math.max(0.15, Math.abs(a) * 0.25) || Math.abs(c) > Math.max(0.15, Math.abs(d) * 0.25)) continue;
+      if (x < -12 || x > pageW + 12 || y < -12 || y > pageH + 12) continue;
 
       const w = item.width || 0;
       const fontSize = Math.hypot(a, b) || Math.abs(item.height || d || 12) || 12;
@@ -971,10 +1032,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const fontSizes = lignesBrutes.map(l => l.fontSize).sort((a, b) => a - b);
     const medianFontSize = fontSizes.length ? fontSizes[Math.floor(fontSizes.length / 2)] : 12;
-
-    const lignesFiltreesTaille = lignesBrutes.filter(l =>
-      l.fontSize >= medianFontSize * 0.62 || l.text.length > 35
-    );
+    const lignesFiltreesTaille = lignesBrutes.filter(l => l.fontSize >= medianFontSize * 0.62 || l.text.length > 35);
 
     const gaps = [];
     for (let i = 1; i < lignesFiltreesTaille.length; i++) {
@@ -988,7 +1046,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function cleComparaisonEnTete(txt) {
-    // Lettres pures uniquement : "9 LE PRINCE" et "LE PRINCE 11" donnent tous deux "leprince"
     return txt.replace(/[^a-zà-ÿ]/gi, '').toLowerCase();
   }
 
@@ -996,7 +1053,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const t = txt.trim();
     if (/^(?:page\s*|p\.?\s*)?[-–—|•\[\(]*\s*\d{1,4}\s*(?:(?:sur|\/|of)\s*\d{1,4})?\s*[-–—|•\]\)]*$/i.test(t)) return true;
     if (/^(?:©|copyright|tous droits réservés|confidentiel|usage interne|https?:\/\/|www\.)/i.test(t)) return true;
-    // Ligne courte avec numéro de page collé au début ou à la fin (ex: "12  LE PRINCE" ou "Chapitre II   9")
     if (t.length < 85 && (/^\d{1,4}\s+[A-ZÀ-Ÿa-zà-ÿ]/.test(t) || /[A-ZÀ-Ÿa-zà-ÿ]\s+\d{1,4}$/.test(t))) {
       if (!/[.!?]$/.test(t)) return true;
     }
@@ -1006,23 +1062,16 @@ document.addEventListener('DOMContentLoaded', () => {
   function estDansMargeHauteOuBasseEtParasite(ligne, estHaut, voisinsTextesNorm, medianFontSize, pageH, voisinLigneY, medianGap) {
     const txt = ligne.text.trim();
     if (txt.length > 105) return false;
-
     if (estNumeroPageOuMentionMarginale(txt)) return true;
 
     const norm = cleComparaisonEnTete(txt);
     const normTitreLivre = cleComparaisonEnTete(pdfNom || '');
 
-    // 1. Correspond au titre courant du fichier/livre (ex: LEPRINCE)
     if (norm.length >= 4 && normTitreLivre.length >= 4 && (norm === normTitreLivre || norm.includes(normTitreLivre))) {
       if (!/[.!?]$/.test(txt) || txt.length < 45) return true;
     }
+    if (norm.length >= 3 && voisinsTextesNorm.has(norm)) return true;
 
-    // 2. Répété en haut ou en bas sur une des pages voisines (-4..+4)
-    if (norm.length >= 3 && voisinsTextesNorm.has(norm)) {
-      return true;
-    }
-
-    // 3. Dans la zone géométrique d'en-tête (11% haut) ou pied de page (11% bas)
     const dansMargeHaute = estHaut && pageH > 0 && ligne.y > pageH * 0.885;
     const dansMargeBasse = !estHaut && pageH > 0 && ligne.y < pageH * 0.115;
 
@@ -1031,14 +1080,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const policePlusPetite = ligne.fontSize <= medianFontSize * 0.92;
       const toutMaj = txt.length >= 4 && !/[a-zà-ÿ]/.test(txt);
       const sansPointFinal = !/[.!?…]$/.test(txt);
-
-      // Ne jamais supprimer un vrai début de titre de chapitre explicite sauf s'il se répète déjà sur voisins
-      const estVraiDebutChapitre = /^(chapitre|chapter|partie|part|introduction|préface)\s+\d+/i.test(txt);
+      const estVraiDebutChapitre = /^(chapitre|chapter|partie|part|introduction|préface)\s+(\d+|[ivxlcdm]+)\b/i.test(txt);
       if (!estVraiDebutChapitre && (ecartImportant || policePlusPetite || toutMaj || (dansMargeBasse && sansPointFinal))) {
         return true;
       }
     }
-
     return false;
   }
 
@@ -1051,7 +1097,6 @@ document.addEventListener('DOMContentLoaded', () => {
       return { lignes, medianFontSize: raw.medianFontSize, medianGap: raw.medianGap };
     }
 
-    // Collecter les 2 premières et 2 dernières lignes des pages voisines [-4..+4]
     const hautVoisins = new Set();
     const basVoisins = new Set();
     for (const delta of [-4, -3, -2, -1, 1, 2, 3, 4]) {
@@ -1069,26 +1114,18 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // Vérifier jusqu'à 2 lignes d'en-tête en haut
     for (let pass = 0; pass < 2 && lignes.length >= 2; pass++) {
       const top = lignes[0];
       const nextY = lignes.length > 1 ? lignes[1].y : null;
-      if (estDansMargeHauteOuBasseEtParasite(top, true, hautVoisins, raw.medianFontSize, raw.pageH, nextY, raw.medianGap)) {
-        lignes.shift();
-      } else {
-        break;
-      }
+      if (estDansMargeHauteOuBasseEtParasite(top, true, hautVoisins, raw.medianFontSize, raw.pageH, nextY, raw.medianGap)) lignes.shift();
+      else break;
     }
 
-    // Vérifier jusqu'à 2 lignes de pied de page en bas
     for (let pass = 0; pass < 2 && lignes.length >= 2; pass++) {
       const bot = lignes[lignes.length - 1];
       const prevY = lignes.length > 1 ? lignes[lignes.length - 2].y : null;
-      if (estDansMargeHauteOuBasseEtParasite(bot, false, basVoisins, raw.medianFontSize, raw.pageH, prevY, raw.medianGap)) {
-        lignes.pop();
-      } else {
-        break;
-      }
+      if (estDansMargeHauteOuBasseEtParasite(bot, false, basVoisins, raw.medianFontSize, raw.pageH, prevY, raw.medianGap)) lignes.pop();
+      else break;
     }
 
     return { lignes, medianFontSize: raw.medianFontSize, medianGap: raw.medianGap };
@@ -1101,7 +1138,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return gauche + ' ' + droite;
   }
 
-  function nettoyerTextePourAudio(texte, estTitre) {
+  function nettoyerTextePourAudio(texte, role = 'body') {
     if (!texte) return '';
     let t = normaliserCassePathologique(texte);
     t = convertirRomainsChapitre(t);
@@ -1137,8 +1174,10 @@ document.addEventListener('DOMContentLoaded', () => {
       .replace(/\s+/g, ' ')
       .trim();
 
-    if (estTitre) {
-      if (/[A-ZÀ-Ÿ]{4,}/.test(t) && !/[a-zà-ÿ]/.test(t)) t = t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+    if (role === 'chapter' || role === 'title') {
+      if (/[A-ZÀ-Ÿ]{4,}/.test(t) && !/[a-zà-ÿ]/.test(t)) {
+        t = t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+      }
       if (t && !/[.!?:…]$/.test(t)) t += '.';
     }
     return t;
@@ -1148,20 +1187,26 @@ document.addEventListener('DOMContentLoaded', () => {
     const { lignes, medianFontSize, medianGap } = await obtenirLignesFiltrees(num);
     if (lignes.length === 0) return [];
     if (!forcerIntelligent && !el.modeIntelligent.checked) {
-      return [{ text: lignes.map(l => l.text).join(' '), isHeading: false }];
+      return [{ text: lignes.map(l => l.text).join(' '), role: 'body', isHeading: false }];
     }
 
-    const estLigneTitre = (l, idx) => {
-      const txt = l.text;
-      if (l.fontSize >= medianFontSize * 1.18 && txt.length < 120) return true;
-      if (/^(chapitre|chapter|partie|part|leçon|section|module)\s+(\d+|[ivxlcdm]+)\b/i.test(txt) && txt.length < 100) return true;
-      if (/^(préface|avant-propos|introduction|conclusion|épilogue|remerciements|sommaire|table des matières)$/i.test(txt)) return true;
-      if (txt.length >= 6 && txt.length < 90 && /\s/.test(txt) && /[A-ZÀ-Ÿ]{3,}/.test(txt) && !/[a-zà-ÿ]/.test(txt)) {
+    const detecterRoleLigne = (l, idx) => {
+      const txt = l.text.trim();
+      if (/^(chapitre|chapter|partie|part|tome|livre|leçon|section|module)\s+(\d+|[ivxlcdm]+)\b/i.test(txt) && txt.length < 110) {
+        return 'chapter';
+      }
+      if (/^(préface|avant-propos|introduction|conclusion|épilogue|prologue|remerciements)$/i.test(txt)) {
+        return 'chapter';
+      }
+      if (l.fontSize >= medianFontSize * 1.18 && txt.length < 120) {
+        return 'title';
+      }
+      if (txt.length >= 5 && txt.length < 85 && /\s/.test(txt) && /[A-ZÀ-Ÿ]{3,}/.test(txt) && !/[a-zà-ÿ]/.test(txt)) {
         const prevUpper = idx > 0 && !/[a-zà-ÿ]/.test(lignes[idx - 1].text);
         const nextUpper = idx + 1 < lignes.length && !/[a-zà-ÿ]/.test(lignes[idx + 1].text);
-        if (!prevUpper && !nextUpper) return true;
+        if (!prevUpper && !nextUpper) return 'title';
       }
-      return false;
+      return 'body';
     };
 
     const groupes = [];
@@ -1169,17 +1214,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
     for (let i = 0; i < lignes.length; i++) {
       const l = lignes[i];
-      const titre = estLigneTitre(l, i);
+      let role = detecterRoleLigne(l, i);
       const prev = i > 0 ? lignes[i - 1] : null;
       const dy = prev ? (prev.y - l.y) : 0;
 
-      const sautParagraphe = !prev || titre || (curGroupe && curGroupe.isHeading)
-        || (dy > medianGap * 1.65) || (dy < -medianFontSize * 3)
-        || /^(?:[☞•▪‣◦●]|\d{1,2}[.)]\s)/.test(l.text);
+      if (curGroupe && curGroupe.role === 'chapter' && l.text.length < 90 && !/[.!?]$/.test(l.text) && (role === 'title' || curGroupe.text.length < 24)) {
+        const sep = /[:—-]$/.test(curGroupe.text) ? ' ' : ' : ';
+        curGroupe.text = curGroupe.text.replace(/\.$/, '') + sep + l.text;
+        continue;
+      }
+
+      if (role === 'body' && /^(?:[☞•▪‣◦●]|\d{1,2}[.)]\s)/.test(l.text)) {
+        role = 'point';
+      }
+
+      const sautParagraphe = !prev || role === 'chapter' || role === 'title' || role === 'point'
+        || (curGroupe && curGroupe.isHeading)
+        || (dy > medianGap * 1.65) || (dy < -medianFontSize * 3);
 
       if (sautParagraphe) {
         if (curGroupe) groupes.push(curGroupe);
-        curGroupe = { text: l.text, isHeading: titre };
+        curGroupe = { text: l.text, role, isHeading: (role === 'chapter' || role === 'title') };
       } else {
         curGroupe.text = joindreAvecGestionTraitDUnion(curGroupe.text, l.text);
       }
@@ -1187,7 +1242,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (curGroupe) groupes.push(curGroupe);
 
     const nettoyes = groupes
-      .map(g => ({ text: nettoyerTextePourAudio(g.text, g.isHeading), isHeading: g.isHeading }))
+      .map(g => ({
+        text: nettoyerTextePourAudio(g.text, g.role),
+        role: g.role,
+        isHeading: g.isHeading
+      }))
       .filter(g => g.text.length > 0);
 
     const fusionnes = [];
@@ -1262,7 +1321,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const terminee = texteTerminePhrase(premierePhrase);
     const resteDuPremier = phrases.slice(1).join(' ').trim();
     const resteParagraphes = paragraphes.slice(1);
-    if (resteDuPremier) resteParagraphes.unshift({ text: resteDuPremier, isHeading: false });
+    if (resteDuPremier) resteParagraphes.unshift({ text: resteDuPremier, role: 'body', isHeading: false });
     return { fragment: premierePhrase, resteParagraphes, terminee };
   }
 
@@ -1272,7 +1331,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const intelligent = forcerIntelligent || el.modeIntelligent.checked;
 
     if (!intelligent) {
-      return { phrases: decouperEnPhrases(paragraphes.map(p => p.text).join(' ').trim()), raccordeFin: false };
+      const ps = decouperEnPhrases(paragraphes.map(p => p.text).join(' ').trim())
+        .map(text => ({ text, role: 'body', pauseBefore: 0, pauseAfter: 110, isParaEnd: false }));
+      return { phrases: ps, raccordeFin: false };
     }
 
     if (skipDebutSiRaccorde && paragraphes.length > 0 && !paragraphes[0].isHeading) {
@@ -1305,10 +1366,30 @@ document.addEventListener('DOMContentLoaded', () => {
     const toutesPhrases = [];
     for (const p of paragraphes) {
       if (sansTitres && p.isHeading) continue;
-      for (const ph of decouperEnPhrases(p.text)) {
-        if (sansTitres && /^(chapitre|chapter|partie|part|section|leçon|module|préface|avant-propos|sommaire|table des matières)\b/i.test(ph) && ph.length < 95) continue;
-        toutesPhrases.push(ph);
+
+      if (p.role === 'chapter' || p.role === 'title') {
+        toutesPhrases.push({
+          text: p.text,
+          role: p.role,
+          pauseBefore: p.role === 'chapter' ? 420 : 280,
+          pauseAfter: p.role === 'chapter' ? 650 : 450,
+          isParaEnd: true
+        });
+        continue;
       }
+
+      const ps = decouperEnPhrases(p.text);
+      ps.forEach((ph, idx) => {
+        if (sansTitres && /^(chapitre|chapter|partie|part|section|leçon|module|préface|avant-propos|sommaire|table des matières)\b/i.test(ph) && ph.length < 95) return;
+        const estFinPara = (idx === ps.length - 1);
+        toutesPhrases.push({
+          text: ph,
+          role: p.role || 'body',
+          pauseBefore: (idx === 0 && p.role === 'point') ? 200 : 0,
+          pauseAfter: estFinPara ? 320 : 100,
+          isParaEnd: estFinPara
+        });
+      });
     }
     return { phrases: toutesPhrases, raccordeFin };
   }
@@ -1321,7 +1402,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // =========================================================================
-  // --- MOTEUR DE RÉSUMÉ (PROXY PARTAGÉ / IA / DIRECT SANS CLÉ) ---
+  // --- MOTEUR DE RÉSUMÉ ---
   // =========================================================================
   function estPageArrierePlanOuParasite(raw, phrases, pageNum, totalPages) {
     if (!phrases || phrases.length === 0) return true;
@@ -1349,7 +1430,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const raw = await getPageRaw(p);
       const { phrases, raccordeFin } = await construirePhrasesPage(p, skipNext, { sansTitres: true, forcerIntelligent: true });
       skipNext = raccordeFin;
-      pagesPhrases[p] = estPageArrierePlanOuParasite(raw, phrases, p, totalPages) ? [] : phrases;
+      const textes = phrases.map(x => x.text);
+      pagesPhrases[p] = estPageArrierePlanOuParasite(raw, textes, p, totalPages) ? [] : textes;
       if (p % 8 === 0) await new Promise(r => setTimeout(r, 0));
     }
 
@@ -1685,7 +1767,7 @@ RÈGLES STRICTES :
   }
 
   function afficherResumeDansLecteur(summary) {
-    currentPhrases = summary.phrases;
+    currentPhrases = [];
     activePhraseIdx = 0;
     activeSegIdx = 0;
 
@@ -1694,8 +1776,17 @@ RÈGLES STRICTES :
     summary.paragraphs.forEach(paraPhrases => {
       const pEl = document.createElement('p');
       pEl.className = 'resume-para';
-      paraPhrases.forEach(p => {
+      paraPhrases.forEach((p, idxInPara) => {
         const idx = globalIdx++;
+        const estFin = idxInPara === paraPhrases.length - 1;
+        currentPhrases.push({
+          text: p,
+          role: 'body',
+          pauseBefore: 0,
+          pauseAfter: estFin ? 320 : 100,
+          isParaEnd: estFin
+        });
+
         const span = document.createElement('span');
         span.className = 'phrase';
         span.id = `phrase-${idx}`;
@@ -1826,7 +1917,7 @@ RÈGLES STRICTES :
   }
 
   // =========================================================================
-  // --- AFFICHAGE PAGE & MOTEUR DE LECTURE (SANS SYNTH.PAUSE) ---
+  // --- AFFICHAGE PAGE & MOTEUR DE LECTURE PROSODIQUE HUMAIN ---
   // =========================================================================
   async function preparerEtAfficherPage(num, skipDebut) {
     if (!pdfDoc) return false;
@@ -1840,11 +1931,14 @@ RÈGLES STRICTES :
     if (currentPhrases.length === 0) {
       el.textePage.textContent = '(Page vide, image ou suite déjà lue sur la page précédente)';
     } else {
-      currentPhrases.forEach((p, idx) => {
+      currentPhrases.forEach((item, idx) => {
         const span = document.createElement('span');
-        span.className = 'phrase';
+        let cls = 'phrase';
+        if (item.role === 'chapter') cls += ' role-chapter';
+        else if (item.role === 'title') cls += ' role-title';
+        span.className = cls;
         span.id = `phrase-${idx}`;
-        span.textContent = p + ' ';
+        span.textContent = item.text + ' ';
         span.onclick = () => {
           nettoyerTimersEtSynth();
           sessionId++;
@@ -1854,6 +1948,12 @@ RÈGLES STRICTES :
           lireDepuis(idx, 0, sessionId);
         };
         el.textePage.appendChild(span);
+
+        if (item.isParaEnd && item.role !== 'chapter' && item.role !== 'title' && idx < currentPhrases.length - 1) {
+          const br = document.createElement('span');
+          br.className = 'para-break';
+          el.textePage.appendChild(br);
+        }
       });
     }
 
@@ -1976,163 +2076,153 @@ RÈGLES STRICTES :
       return;
     }
 
-    const rate = parseFloat(el.vitesse.value) || 1.0;
+    const baseRate = parseFloat(el.vitesse.value) || 1.0;
     let forcerVoixLocale = false;
     const voiceInitiale = choisirVoixAdapteeReseau(false);
-    const maxInFlight = (voiceInitiale && !voiceInitiale.localService) ? 2 : 1;
 
-    const fileItems = [];
-    for (let p = phraseIdx; p < currentPhrases.length; p++) {
-      const segs = decouperPourVoix(currentPhrases[p], rate, voiceInitiale);
-      const debutS = (p === phraseIdx) ? Math.min(startSegIdx, Math.max(0, segs.length - 1)) : 0;
-      for (let s = debutS; s < segs.length; s++) {
-        fileItems.push({ phraseIdx: p, segIdx: s, text: segs[s] });
+    const itemPhrase = currentPhrases[phraseIdx];
+    const segs = decouperPourVoix(itemPhrase.text, baseRate, voiceInitiale);
+    let segIdx = Math.min(startSegIdx, Math.max(0, segs.length - 1));
+
+    let effectiveRate = baseRate;
+    if (itemPhrase.role === 'chapter') effectiveRate = Math.max(0.7, +(baseRate * 0.90).toFixed(2));
+    else if (itemPhrase.role === 'title') effectiveRate = Math.max(0.7, +(baseRate * 0.94).toFixed(2));
+
+    activePhraseIdx = phraseIdx;
+    activeSegIdx = segIdx;
+    surlignerPhrase(phraseIdx);
+
+    const roleLabel = itemPhrase.role === 'chapter'
+      ? 'Chapitre'
+      : (itemPhrase.role === 'title' ? 'Titre' : `Phrase ${phraseIdx + 1}/${currentPhrases.length}`);
+    el.statusBar.textContent = resumeOn
+      ? `Résumé — Phrase ${phraseIdx + 1}/${currentPhrases.length}`
+      : `Page ${currentPage}/${pdfDoc.numPages} — ${roleLabel}`;
+
+    function jouerSegment() {
+      if (mySession !== sessionId || etatLecture !== 'playing') return;
+
+      if (segIdx >= segs.length) {
+        const delaiApres = itemPhrase.pauseAfter || 100;
+        nextStepTimer = setTimeout(() => lireDepuis(phraseIdx + 1, 0, mySession), delaiApres);
+        return;
       }
-    }
 
-    if (fileItems.length === 0) {
-      lireDepuis(currentPhrases.length, 0, mySession);
-      return;
-    }
+      activeSegIdx = segIdx;
+      const myToken = ++utteranceToken;
+      let handled = false;
+      let hasBoundary = false;
+      let startedAt = Date.now();
 
-    let cursor = 0;
+      const texteSeg = segs[segIdx];
+      const u = new SpeechSynthesisUtterance(texteSeg);
+      const v = choisirVoixAdapteeReseau(forcerVoixLocale);
+      if (v) {
+        u.voice = v;
+        u.lang = (v.lang || 'fr-FR').replace('_', '-');
+      } else {
+        u.lang = 'fr-FR';
+      }
+      u.rate = effectiveRate;
+      u.volume = 1;
 
-    function armerWatchdog(delai, itemEnCours) {
-      clearTimeout(watchdogTimer);
-      watchdogTimer = setTimeout(() => {
-        if (mySession !== sessionId || etatLecture !== 'playing') return;
-        const pCible = itemEnCours.phraseIdx;
-        const sCible = itemEnCours.segIdx;
-        nettoyerTimersEtSynth();
-        sessionId++;
-        const nextSess = sessionId;
-        nextStepTimer = setTimeout(() => {
-          if (nextSess === sessionId && etatLecture === 'playing') {
-            lireDepuis(pCible, sCible, nextSess);
-          }
-        }, 90);
-      }, delai);
-    }
+      const dureeEstimeeMs = Math.round((texteSeg.length / 8.5) * (1000 / effectiveRate));
+      const initialWatchdogMs = Math.max(14000, dureeEstimeeMs + 9000);
 
-    function pousserEnFile() {
-      while (activeUtterances.length < maxInFlight && cursor < fileItems.length) {
-        if (mySession !== sessionId || etatLecture !== 'playing') return;
-
-        const item = fileItems[cursor++];
-        const myToken = ++utteranceToken;
-        let handled = false;
-        let hasBoundary = false;
-        let startedAt = Date.now();
-
-        const u = new SpeechSynthesisUtterance(item.text);
-        const v = choisirVoixAdapteeReseau(forcerVoixLocale);
-        if (v) {
-          u.voice = v;
-        } else {
-          u.lang = 'fr-FR';
-        }
-        u.rate = rate;
-        u.volume = 1;
-
-        const dureeEstimeeMs = Math.round((item.text.length / 8.5) * (1000 / rate));
-        const initialWatchdogMs = Math.max(14000, dureeEstimeeMs + 9000);
-
-        u.onstart = () => {
+      const armerWatchdog = (delai) => {
+        clearTimeout(watchdogTimer);
+        watchdogTimer = setTimeout(() => {
           if (handled || myToken !== utteranceToken || mySession !== sessionId || etatLecture !== 'playing') return;
-          startedAt = Date.now();
-          activePhraseIdx = item.phraseIdx;
-          activeSegIdx = item.segIdx;
-
-          if (item.segIdx === 0) {
-            surlignerPhrase(item.phraseIdx);
-            el.statusBar.textContent = resumeOn
-              ? `Résumé — Phrase ${item.phraseIdx + 1}/${currentPhrases.length}`
-              : `Page ${currentPage}/${pdfDoc.numPages} — Phrase ${item.phraseIdx + 1}/${currentPhrases.length}`;
-          }
-          armerWatchdog(hasBoundary ? 9000 : initialWatchdogMs, item);
-        };
-
-        u.onboundary = () => {
-          if (handled || myToken !== utteranceToken || etatLecture !== 'playing') return;
-          hasBoundary = true;
-          armerWatchdog(9000, item);
-        };
-
-        const finir = (enErreur = false, errCode = '') => {
-          if (handled) return;
-          handled = true;
-          clearTimeout(watchdogTimer);
-          u.onstart = null; u.onend = null; u.onerror = null; u.onboundary = null;
-          activeUtterances = activeUtterances.filter(x => x !== u);
-
-          if (mySession !== sessionId || etatLecture !== 'playing') return;
-
-          const dureeReelle = Date.now() - startedAt;
-          const voixEstMuette = (enErreur && v && v.localService) || (!enErreur && !hasBoundary && item.text.length >= 25 && dureeReelle < 120);
-
-          if (voixEstMuette && v) {
-            silentVoiceURIs.add(getVoiceId(v));
-            const remplacante = choisirVoixAdapteeReseau(false);
-            if (remplacante && getVoiceId(remplacante) !== getVoiceId(v)) {
-              el.voix.value = getVoiceId(remplacante);
-              el.statusBar.textContent = `Voix « ${v.name} » indisponible/muette (${errCode || 'non téléchargée'}) — bascule sur « ${remplacante.name} ».`;
-              nettoyerTimersEtSynth();
-              sessionId++;
-              const nextSess = sessionId;
-              nextStepTimer = setTimeout(() => {
-                if (nextSess === sessionId && etatLecture === 'playing') {
-                  lireDepuis(item.phraseIdx, item.segIdx, nextSess);
-                }
-              }, 90);
-              return;
+          nettoyerTimersEtSynth();
+          sessionId++;
+          const nextSess = sessionId;
+          nextStepTimer = setTimeout(() => {
+            if (nextSess === sessionId && etatLecture === 'playing') {
+              lireDepuis(phraseIdx, segIdx, nextSess);
             }
-          }
+          }, 90);
+        }, delai);
+      };
 
-          if (enErreur && v && !v.localService && !forcerVoixLocale) {
-            forcerVoixLocale = true;
+      u.onstart = () => {
+        if (handled || myToken !== utteranceToken || mySession !== sessionId || etatLecture !== 'playing') return;
+        startedAt = Date.now();
+        armerWatchdog(hasBoundary ? 9000 : initialWatchdogMs);
+      };
+
+      u.onboundary = () => {
+        if (handled || myToken !== utteranceToken || mySession !== sessionId || etatLecture !== 'playing') return;
+        hasBoundary = true;
+        armerWatchdog(9000);
+      };
+
+      const finir = (enErreur = false, errCode = '') => {
+        if (handled) return;
+        handled = true;
+        clearTimeout(watchdogTimer);
+        u.onstart = null; u.onend = null; u.onerror = null; u.onboundary = null;
+        activeUtterances = activeUtterances.filter(x => x !== u);
+
+        if (mySession !== sessionId || etatLecture !== 'playing') return;
+
+        const dureeReelle = Date.now() - startedAt;
+        const voixEstMuette = (enErreur && v && v.localService) || (!enErreur && !hasBoundary && texteSeg.length >= 25 && dureeReelle < 120);
+
+        if (voixEstMuette && v) {
+          silentVoiceURIs.add(getVoiceId(v));
+          const remplacante = choisirVoixAdapteeReseau(false);
+          if (remplacante && getVoiceId(remplacante) !== getVoiceId(v)) {
+            el.voix.value = getVoiceId(remplacante);
+            el.statusBar.textContent = `Voix « ${v.name} » muette (${errCode || 'non installée'}) — bascule sur « ${remplacante.name} ».`;
             nettoyerTimersEtSynth();
             sessionId++;
             const nextSess = sessionId;
             nextStepTimer = setTimeout(() => {
               if (nextSess === sessionId && etatLecture === 'playing') {
-                lireDepuis(item.phraseIdx, item.segIdx, nextSess);
+                lireDepuis(phraseIdx, segIdx, nextSess);
               }
             }, 90);
             return;
           }
-
-          if (cursor < fileItems.length) {
-            pousserEnFile();
-          } else if (activeUtterances.length === 0) {
-            if (resumeOn) {
-              el.statusBar.textContent = 'Fin du résumé atteinte.';
-              arreter();
-            } else {
-              lirePage(currentPage + 1, skipNextPageOpening, mySession);
-            }
-          }
-        };
-
-        u.onend = () => finir(false);
-        u.onerror = (ev) => finir(true, ev && ev.error ? ev.error : '');
-
-        activeUtterances.push(u);
-        if (activeUtterances.length === 1) {
-          activePhraseIdx = item.phraseIdx;
-          activeSegIdx = item.segIdx;
-          surlignerPhrase(item.phraseIdx);
-          el.statusBar.textContent = resumeOn
-            ? `Résumé — Phrase ${item.phraseIdx + 1}/${currentPhrases.length}`
-            : `Page ${currentPage}/${pdfDoc.numPages} — Phrase ${item.phraseIdx + 1}/${currentPhrases.length}`;
-          armerWatchdog(initialWatchdogMs, item);
         }
 
-        if (synth.paused) synth.resume();
-        synth.speak(u);
-      }
+        if (enErreur && v && !v.localService && !forcerVoixLocale) {
+          forcerVoixLocale = true;
+          nettoyerTimersEtSynth();
+          sessionId++;
+          const nextSess = sessionId;
+          nextStepTimer = setTimeout(() => {
+            if (nextSess === sessionId && etatLecture === 'playing') {
+              lireDepuis(phraseIdx, segIdx, nextSess);
+            }
+          }, 90);
+          return;
+        }
+
+        segIdx++;
+        if (segIdx < segs.length) {
+          jouerSegment();
+        } else {
+          const delaiApres = itemPhrase.pauseAfter || 100;
+          nextStepTimer = setTimeout(() => lireDepuis(phraseIdx + 1, 0, mySession), delaiApres);
+        }
+      };
+
+      u.onend = () => finir(false);
+      u.onerror = (ev) => finir(true, ev && ev.error ? ev.error : '');
+
+      activeUtterances.push(u);
+      armerWatchdog(initialWatchdogMs);
+      if (synth.paused) synth.resume();
+      synth.speak(u);
     }
 
-    pousserEnFile();
+    const delaiAvant = (segIdx === 0 && itemPhrase.pauseBefore) ? itemPhrase.pauseBefore : 0;
+    if (delaiAvant > 0) {
+      nextStepTimer = setTimeout(jouerSegment, delaiAvant);
+    } else {
+      jouerSegment();
+    }
   }
 
   function pauser() {
@@ -2140,8 +2230,6 @@ RÈGLES STRICTES :
     const resumeOn = el.modeResume.checked;
 
     if (etatLecture === 'playing') {
-      // On n'utilise JAMAIS synth.pause() qui corrompt les voix système sur macOS/Android :
-      // on stoppe proprement en gardant exactement la phrase et le segment courants.
       etatLecture = 'paused';
       sessionId++;
       nettoyerTimersEtSynth();
@@ -2255,6 +2343,12 @@ RÈGLES STRICTES :
   el.btnCloseDrawer.onclick = () => ouvrirDrawer(false);
   el.drawerBackdrop.onclick = () => ouvrirDrawer(false);
 
+  if (el.btnQuickChapter) el.btnQuickChapter.onclick = () => ouvrirChapterPopover(true);
+  if (el.btnCloseChapterPopover) el.btnCloseChapterPopover.onclick = () => ouvrirChapterPopover(false);
+  if (el.chapterBackdrop) el.chapterBackdrop.onclick = () => ouvrirChapterPopover(false);
+  if (el.btnPrevChapterQuick) el.btnPrevChapterQuick.onclick = () => chapitreRelatif(-1);
+  if (el.btnNextChapterQuick) el.btnNextChapterQuick.onclick = () => chapitreRelatif(1);
+
   el.btnChangePdf.onclick = () => {
     el.pdfInput.click();
     ouvrirDrawer(false);
@@ -2291,7 +2385,7 @@ RÈGLES STRICTES :
   el.btnPrevPhrase.onclick = () => phraseRelative(-1);
   el.btnPlayPause.onclick = togglePlayPause;
   el.btnNextPhrase.onclick = () => phraseRelative(1);
-  el.btnStop.onclick = arreter;
+  if (el.btnStop) el.btnStop.onclick = () => { arreter(); ouvrirDrawer(false); };
   el.btnQuickSleep.onclick = cyclerSleepTimer;
 
   el.btnPrevPage.onclick = () => changerPage(-1);
