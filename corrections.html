@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#060913">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <title>Corrections reçues — VoxPDF Studio</title>
-  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js" defer></script>
   <style>
     :root {
       --bg: #060913;
@@ -59,6 +59,7 @@
       align-items: center;
       gap: 6px;
     }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .lucide { width: 16px; height: 16px; stroke-width: 2.1; flex-shrink: 0; }
     .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
     .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -114,6 +115,16 @@
     .btn-ok { border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; }
     .btn-del { border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
     .empty { text-align: center; padding: 36px 16px; color: var(--muted); font-size: 14px; }
+    .err-banner {
+      display: none;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 13px;
+    }
+    .err-banner.visible { display: block; }
   </style>
 </head>
 <body>
@@ -144,6 +155,7 @@
       <div class="stats" id="stats">0 suggestion(s)</div>
     </div>
 
+    <div class="err-banner" id="errBanner"></div>
     <div class="list" id="liste"></div>
   </div>
 
@@ -165,29 +177,54 @@
       }
     }
 
+    function afficherErreur(msg) {
+      const box = document.getElementById('errBanner');
+      if (!msg) {
+        box.textContent = '';
+        box.classList.remove('visible');
+      } else {
+        box.textContent = msg;
+        box.classList.add('visible');
+      }
+    }
+
     async function charger() {
       const listeEl = document.getElementById('liste');
+      afficherErreur('');
       listeEl.innerHTML = '<div class="card empty">Chargement des suggestions...</div>';
 
       try {
         const resp = await fetch(FEEDBACK_API_URL);
+        if (!resp.ok) throw new Error(`Erreur serveur (${resp.status})`);
         const data = await resp.json();
+        if (data && data.ok === false) throw new Error(data.error || 'Réponse invalide');
         items = Array.isArray(data.items) ? data.items : [];
         afficher();
       } catch (err) {
-        listeEl.innerHTML = `<div class="card empty">Erreur de chargement : ${err.message}</div>`;
+        listeEl.innerHTML = '';
+        const errDiv = document.createElement('div');
+        errDiv.className = 'card empty';
+        errDiv.textContent = `Erreur de chargement : ${err.message}`;
+        listeEl.appendChild(errDiv);
       }
     }
 
     async function actionItem(id, action, btnEl) {
       if (btnEl) btnEl.disabled = true;
+      afficherErreur('');
       try {
-        await fetch(FEEDBACK_API_URL, {
+        const resp = await fetch(FEEDBACK_API_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ action, id })
         });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || data.ok === false) {
+          throw new Error(data.error || `Erreur serveur (${resp.status})`);
+        }
         await charger();
+      } catch (err) {
+        afficherErreur(`Impossible de mettre à jour la suggestion (${err.message}).`);
       } finally {
         if (btnEl) btnEl.disabled = false;
       }
