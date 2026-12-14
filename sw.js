@@ -1,10 +1,11 @@
-const CACHE = 'voxpdf-v5';
+const CACHE = 'voxpdf-v6';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './app.js',
   './suggestions.html',
+  './corrections.html',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
@@ -17,7 +18,12 @@ const ASSETS = [
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE)
-      .then(cache => Promise.allSettled(ASSETS.map(url => cache.add(url))))
+      .then(cache => Promise.allSettled(
+        ASSETS.map(url => {
+          const req = url.startsWith('./') ? new Request(url, { cache: 'reload' }) : url;
+          return cache.add(req);
+        })
+      ))
       .then(() => self.skipWaiting())
   );
 });
@@ -44,10 +50,10 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Fichiers du site : réseau d'abord (mises à jour automatiques), repli sur le cache hors-ligne
+  // Fichiers du site : réseau en priorité sans cache HTTP figé, repli sur le cache hors-ligne
   if (url.startsWith(self.location.origin)) {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: 'no-cache' })
         .then(res => {
           if (res && res.ok) {
             const copy = res.clone();
