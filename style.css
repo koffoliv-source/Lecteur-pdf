@@ -31,6 +31,10 @@ html, body {
   overflow: hidden;
 }
 
+button, a.btn-icon {
+  touch-action: manipulation;
+}
+
 /* Icônes Lucide */
 .lucide {
   width: 17px;
@@ -448,7 +452,7 @@ html, body {
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 10px 12px;
+  padding: 10px 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -501,7 +505,8 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
+  min-width: 0;
 }
 
 .dock-btn {
@@ -510,14 +515,16 @@ html, body {
   color: var(--text-main);
   border-radius: 12px;
   min-height: 44px;
-  padding: 0 10px;
-  font-size: 13px;
+  padding: 0 9px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
+  flex-shrink: 0;
+  white-space: nowrap;
   transition: transform 0.12s, background 0.15s;
 }
 
@@ -526,13 +533,15 @@ html, body {
 }
 
 .dock-play {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 86px;
   max-width: 190px;
   border-radius: 999px;
   background: linear-gradient(135deg, var(--accent-2), #1d4ed8);
   border-color: rgba(96, 165, 250, 0.5);
   box-shadow: 0 6px 18px rgba(37, 99, 235, 0.38);
-  font-size: 14px;
+  font-size: 13.5px;
+  padding: 0 12px;
 }
 
 .dock-play.summary-theme {
@@ -547,8 +556,8 @@ html, body {
 }
 
 .dock-pill {
-  font-size: 12px;
-  padding: 0 9px;
+  font-size: 11.5px;
+  padding: 0 8px;
   border-radius: 999px;
 }
 
@@ -562,6 +571,39 @@ html, body {
   background: rgba(245, 158, 11, 0.2);
   border-color: rgba(251, 191, 36, 0.6);
   color: #fde68a;
+}
+
+@media (max-width: 420px) {
+  .player-dock {
+    padding: 8px;
+  }
+
+  .dock-controls {
+    gap: 4px;
+  }
+
+  .dock-btn {
+    min-height: 41px;
+    padding: 0 6px;
+    font-size: 11px;
+    gap: 3px;
+  }
+
+  .dock-btn .lucide {
+    width: 15px;
+    height: 15px;
+  }
+
+  .dock-play {
+    min-width: 78px;
+    padding: 0 8px;
+    font-size: 12.5px;
+  }
+
+  .dock-pill {
+    padding: 0 6px;
+    font-size: 10.5px;
+  }
 }
 
 /* Lateral Settings Drawer */
@@ -809,7 +851,7 @@ details.advanced-ia summary {
 .chapter-popover {
   display: none;
   position: fixed;
-  bottom: calc(76px + env(safe-area-inset-bottom));
+  bottom: calc(82px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   width: calc(100% - 20px);
@@ -884,7 +926,7 @@ details.advanced-ia summary {
 /* Bannière info installation à l'ouverture */
 .install-toast {
   position: fixed;
-  bottom: calc(16px + env(safe-area-inset-bottom));
+  bottom: calc(96px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   width: calc(100% - 24px);
@@ -988,5 +1030,9 @@ details.advanced-ia summary {
 
   #textePage {
     padding: 20px 24px;
+  }
+
+  .install-toast {
+    bottom: 20px;
   }
 }
